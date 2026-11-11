@@ -18,6 +18,7 @@ import type {
   SpotifyConnection,
   SpotifyExtras,
   Track,
+  AppVolume,
 } from '../shared/types';
 import { css, dominantColor, withLightness, type Rgb } from './color';
 import { h, replace, type Child } from './dom';
@@ -257,7 +258,7 @@ function sizes(): { visual: Size; hit: IslandSizes } {
   const layout = app.layout as Layout;
   const view = compactView();
   const withLyric = view === 'media' && compactLyricOn();
-  const base: Size =
+  const plain: Size =
     view === 'peek'
       ? layout.compact.peek
       : view === 'clock'
@@ -267,6 +268,8 @@ function sizes(): { visual: Size; hit: IslandSizes } {
           : withLyric
             ? layout.compact.lyrics
             : layout.compact.activity;
+  // Microfone/câmera em uso: a ilha cresce um pouco para os ícones caberem ao lado.
+  const base: Size = view === 'hidden' ? plain : { width: plain.width + privacyWidth(), height: plain.height };
   // Personalizar: tamanho da ilha. A faixa de tela cheia não muda.
   const k = view === 'hidden' ? 1 : uiScale();
   const compact: Size = { width: base.width * k, height: base.height * k };
@@ -337,7 +340,39 @@ function art(className: string): HTMLElement {
     : h('div', { class: `${className} placeholder` }, icon('music'));
 }
 
+/** Ícones de microfone/câmera em uso: espaço próprio no fim da ilha fechada (não ficam por cima de nada). */
+function privacyIcons(): HTMLElement | null {
+  const mic = extra.privacy.microphone;
+  const cam = extra.privacy.camera;
+  if (!mic.length && !cam.length) return null;
+  const who = (list: string[]) => list.join(', ');
+  return h(
+    'div',
+    { class: 'c-priv' },
+    mic.length > 0 && h('span', { class: 'c-priv-mic', title: `Microfone: ${who(mic)}` }, icon('mic')),
+    cam.length > 0 && h('span', { class: 'c-priv-cam', title: `Câmera: ${who(cam)}` }, icon('camera'))
+  );
+}
+
+/** Largura extra da ilha fechada para os ícones de microfone/câmera. */
+function privacyWidth(): number {
+  const count = (extra.privacy.microphone.length > 0 ? 1 : 0) + (extra.privacy.camera.length > 0 ? 1 : 0);
+  return count ? 8 + count * 18 : 0;
+}
+
 function renderCompact(): void {
+  renderCompactContent();
+  // Coloca/atualiza os ícones de privacidade na linha que estiver na ilha fechada.
+  const row = compactEl.querySelector<HTMLElement>(':scope > .c-row, :scope > .c-peek');
+  const key = `${extra.privacy.microphone.length > 0}|${extra.privacy.camera.length > 0}|${extra.privacy.microphone.join()}|${extra.privacy.camera.join()}`;
+  if (!row || row.dataset.priv === key) return;
+  row.dataset.priv = key;
+  row.querySelector(':scope > .c-priv')?.remove();
+  const icons = privacyIcons();
+  if (icons) row.append(icons);
+}
+
+function renderCompactContent(): void {
   const view = compactView();
   const working = claudeWith('working');
   const waiting = claudeWith('waiting');
@@ -605,6 +640,10 @@ function renderExpanded(): void {
   if (next && scrollTop) next.scrollTop = scrollTop;
   if (sameTab) panelEl.firstElementChild?.getAnimations().forEach((a) => a.finish());
   tickProgress();
+  if (tab === 'media') {
+    paintVolume();
+    refreshVolume();
+  }
 }
 
 function panelKey(tab: Tab): string {
@@ -743,6 +782,94 @@ function mediaButton(name: IconName, label: string, command: MediaCommand, extra
   );
 }
 
+// ------------------------------------------------------------------ Volume do app tocando
+
+let volume: AppVolume | null = null;
+let volumeTimer: number | undefined;
+
+/** Atualiza o controle de volume que estiver na tela (sem redesenhar o painel). */
+function paintVolume(): void {
+  const wrap = panelEl.querySelector<HTMLElement>('.m-vol');
+  if (!wrap) return;
+  const range = wrap.querySelector<HTMLInputElement>('input');
+  const button = wrap.querySelector<HTMLElement>('button');
+  wrap.hidden = volume === null;
+  if (!volume || !range || !button) return;
+  const percent = volume.muted ? 0 : Math.round(volume.level * 100);
+  if (document.activeElement !== range) range.value = String(percent);
+  wrap.style.setProperty('--vol', `${percent}%`);
+  const source = app.track?.source || 'o app';
+  wrap.title = volume.app ? `Volume do ${source}: ${percent}%` : `Volume do sistema: ${percent}%`;
+  button.replaceChildren(icon(percent === 0 ? 'volumeOff' : 'volume'));
+}
+
+function refreshVolume(): void {
+  const source = app.track?.source;
+  if (!source) return;
+  void api.getVolume(source).then((v) => {
+    volume = v;
+    paintVolume();
+  });
+}
+
+function setVolume(change: { level?: number; muted?: boolean }): void {
+  const source = app.track?.source;
+  if (!source) return;
+  if (volume && change.level !== undefined) volume = { ...volume, level: change.level, muted: change.level <= 0 };
+  if (volume && change.muted !== undefined) volume = { ...volume, muted: change.muted };
+  paintVolume();
+  // Arrastando, manda no máximo ~20 vezes por segundo.
+  window.clearTimeout(volumeTimer);
+  volumeTimer = window.setTimeout(() => {
+    void api.setVolume(source, change).then((v) => {
+      if (v) volume = v;
+      paintVolume();
+    });
+  }, 50);
+}
+
+function volumeControl(): HTMLElement {
+  const range = h('input', {
+    class: 'm-vol-range',
+    attrs: { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Volume' },
+    on: { input: () => setVolume({ level: Number(range.value) / 100 }) },
+  });
+  const wrap = h(
+    'div',
+    {
+      class: 'm-vol',
+      on: {
+        // Rodinha em cima do volume: sobe/desce de 5 em 5.
+        wheel: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const current = volume ? (volume.muted ? 0 : volume.level) : 0.5;
+          setVolume({ level: Math.min(1, Math.max(0, Math.round((current - Math.sign(event.deltaY) * 0.05) * 100) / 100)) });
+        },
+      },
+    },
+    h(
+      'button',
+      {
+        class: 'icon-btn m-vol-btn',
+        title: 'Mudo',
+        attrs: { type: 'button', 'aria-label': 'Mudo' },
+        on: {
+          click: () => {
+            if (!volume) return;
+            const silent = volume.muted || volume.level <= 0;
+            setVolume(silent ? { muted: false, level: volume.level > 0 ? volume.level : 0.3 } : { muted: true });
+          },
+        },
+      },
+      icon('volume')
+    ),
+    range
+  );
+  wrap.hidden = volume === null;
+  return wrap;
+}
+
 function mediaPanel(): HTMLElement {
   const track = app.track;
   if (!track) return empty('music', 'Nada tocando', 'Dê play no Spotify, YouTube ou outro app para ver aqui.');
@@ -812,6 +939,7 @@ function mediaPanel(): HTMLElement {
         mediaButton('prev', 'Faixa anterior', 'prev'),
         mediaButton(playing() ? 'pause' : 'play', playing() ? 'Pausar' : 'Tocar', 'toggle', 'primary'),
         mediaButton('next', 'Próxima faixa', 'next'),
+        volumeControl(),
         next &&
           h(
             'div',
@@ -1947,7 +2075,11 @@ async function start(): Promise<void> {
   api.onState((state) => {
     const opening = state.expanded && !app.state.expanded;
     app.state = state;
-    if (opening) onExpand();
+    if (opening) {
+      onExpand();
+      // O volume pode ter mudado por fora (teclado, mixer do Windows).
+      refreshVolume();
+    }
     if (state.fullscreen) clearPeek();
     render();
   });

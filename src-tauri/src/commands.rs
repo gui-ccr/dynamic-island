@@ -94,6 +94,17 @@ pub fn media_command(command: String) {
     std::thread::spawn(move || media::command(&command));
 }
 
+/// Volume do app que está tocando (`source` = nome do app, ex.: "Spotify").
+#[tauri::command(async)]
+pub fn volume_get(source: String) -> Option<crate::volume::Volume> {
+    crate::volume::get(&source)
+}
+
+#[tauri::command(async)]
+pub fn volume_set(source: String, level: Option<f32>, muted: Option<bool>) -> Option<crate::volume::Volume> {
+    crate::volume::set(&source, level, muted)
+}
+
 #[tauri::command(async)]
 pub fn list_monitors() -> Value {
     json!(island::monitors())

@@ -2342,31 +2342,89 @@ button {
 
 /* ------------------------------------------------------------------ Microfone e câmera em uso */
 
-/* Bolinhas na ilha fechada, como no iPhone: laranja = microfone, verde = câmera. */
-#island.mic-on:not(.expanded) .surface::after,
-#island.cam-on:not(.expanded) .surface::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  width: 6px;
-  height: 6px;
+/* Microfone (laranja) e câmera (verde) em uso, como no iPhone: ícones no fim da ilha
+   fechada, num espaço próprio (a ilha cresce para caberem). */
+.c-priv {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: -2px;
+}
+
+.c-priv span {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.c-priv .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.c-priv-mic {
+  color: #ff9f0a;
+}
+
+.c-priv-cam {
+  color: #30d158;
+}
+
+/* Volume do app tocando, no fim da linha dos controles. */
+.m-vol {
+  --vol: 50%;
+  order: 9;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* Com "A seguir" visível, ele fica à direita e o volume logo depois dele. */
+.m-controls:has(.m-next) .m-vol {
+  margin-left: 0;
+}
+
+.m-controls:has(.m-next) .m-vol-range {
+  width: 64px;
+}
+
+.m-vol[hidden] {
+  display: none;
+}
+
+.m-vol-btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.m-vol-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 84px;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) var(--vol), rgba(255, 255, 255, 0.18) var(--vol));
+  cursor: pointer;
+  outline: none;
+}
+
+.m-vol-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  transform: translateY(-50%);
-  z-index: 3;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease;
 }
 
-#island.mic-on:not(.expanded) .surface::after {
-  right: 6px;
-  background: #ff9f0a;
-}
-
-#island.cam-on:not(.expanded) .surface::before {
-  right: 14px;
-  background: #30d158;
-}
-
-#island.cam-on:not(.mic-on):not(.expanded) .surface::before {
-  right: 6px;
+.m-vol-range:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
 }
 
 /* Não perturbe ligado: lua roxa à esquerda da ilha fechada. */

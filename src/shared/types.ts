@@ -233,6 +233,14 @@ export type ClaudeResponse =
 
 // Área de transferência
 
+export interface AppVolume {
+  /** 0 a 1 */
+  level: number;
+  muted: boolean;
+  /** true = só o app; false = volume geral do sistema. */
+  app: boolean;
+}
+
 export interface ClipboardItem {
   id: string;
   kind: 'text' | 'image';
@@ -511,6 +519,9 @@ export interface IslandApi {
   togglePin(): void;
   updateSettings(patch: SettingsPatch): void;
   mediaCommand(command: MediaCommand): void;
+  /** Volume do app que está tocando (ou do sistema, se o app não tiver áudio próprio). */
+  getVolume(source: string): Promise<AppVolume | null>;
+  setVolume(source: string, change: { level?: number; muted?: boolean }): Promise<AppVolume | null>;
   clearNotifications(): void;
   dismissClaude(id: string): void;
   copyClipboard(id: string): void;

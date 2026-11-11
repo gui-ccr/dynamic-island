@@ -20,6 +20,7 @@ mod settings;
 mod shelf;
 mod spotify;
 mod tray;
+mod volume;
 mod win;
 
 /// Modo hook do Claude Code (`Dynamic Island.exe --claude-hook`): repassa o evento e sai.
@@ -167,6 +168,8 @@ pub fn run() {
             commands::set_keyboard,
             commands::update_settings,
             commands::media_command,
+            commands::volume_get,
+            commands::volume_set,
             commands::list_monitors,
             commands::open_url,
             commands::open_external,

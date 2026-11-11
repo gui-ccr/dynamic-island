@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { parseCalendar } from '../shared/ical';
 import { LAYOUT } from '../shared/layout';
-import { IPC, type CalendarEvent, type InitPayload, type IslandApi } from '../shared/types';
+import { IPC, type AppVolume, type CalendarEvent, type InitPayload, type IslandApi } from '../shared/types';
 
 /** Chama um comando nativo. Falhas viram aviso no console, nunca uma tela quebrada. */
 function call<T = void>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
@@ -104,6 +104,9 @@ function createTauriApi(): IslandApi {
     togglePin: () => void call('toggle_pin'),
     updateSettings: (patch) => void call('update_settings', { patch }),
     mediaCommand: (command) => void call('media_command', { command }),
+    getVolume: async (source) => (await call<AppVolume | null>('volume_get', { source })) ?? null,
+    setVolume: async (source, change) =>
+      (await call<AppVolume | null>('volume_set', { source, level: change.level ?? null, muted: change.muted ?? null })) ?? null,
     clearNotifications: () => void call('notifications_clear'),
     dismissClaude: (id) => void call('claude_dismiss', { id }),
     copyClipboard: (id) => void call('clipboard_copy', { id }),
