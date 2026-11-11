@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dynamic Island</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="island" data-skin="none">
+      <!-- Curvas côncavas que ligam a ilha à borda da tela, como o notch do Mac -->
+      <span class="ear ear-left" aria-hidden="true"></span>
+      <span class="ear ear-right" aria-hidden="true"></span>
+
+      <div class="surface">
+        <!-- Fundos do tema de música -->
+        <div class="skin skin-spotify" aria-hidden="true"></div>
+        <div class="skin skin-artwork" aria-hidden="true"><img id="art-bg" alt="" /></div>
+
+        <div id="compact" class="layer layer-compact"></div>
+
+        <div class="layer layer-expanded">
+          <div class="ex">
+            <header class="topbar">
+              <nav id="tabs" class="tabs" aria-label="Seções"></nav>
+              <div id="top-right" class="top-right"></div>
+            </header>
+            <section id="panel" class="panel"></section>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

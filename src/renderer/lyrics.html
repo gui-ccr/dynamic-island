@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Letra · Dynamic Island</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="lyrics-card.css" />
+  </head>
+  <body>
+    <main id="lc">
+      <header class="lc-head" data-tauri-drag-region>
+        <img id="lc-art" class="lc-art" alt="" data-tauri-drag-region />
+        <div class="lc-title" data-tauri-drag-region>
+          <div id="lc-song" class="lc-song" data-tauri-drag-region></div>
+          <div id="lc-artist" class="lc-artist" data-tauri-drag-region></div>
+        </div>
+        <div class="lc-tools">
+          <button id="lc-smaller" class="icon-btn" type="button" title="Letra menor" aria-label="Letra menor">A−</button>
+          <button id="lc-bigger" class="icon-btn" type="button" title="Letra maior" aria-label="Letra maior">A+</button>
+          <button id="lc-close" class="icon-btn" type="button" title="Fechar" aria-label="Fechar">✕</button>
+        </div>
+      </header>
+      <section id="lc-lines" class="lc-lines"></section>
+    </main>
+    <script src="lyrics-card.js"></script>
+  </body>
+</html>
