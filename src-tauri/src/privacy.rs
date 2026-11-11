@@ -21,10 +21,33 @@ pub fn snapshot() -> PrivacyState {
     lock(&STATE).clone().unwrap_or_default()
 }
 
+/// Registros "em uso" mais velhos que isso são lixo: o app fechou (ou travou) sem avisar o
+/// Windows, e o registro fica marcado para sempre (ex.: um jogo fechado em junho).
+const MAX_SESSION: Duration = Duration::from_secs(12 * 3600);
+
+/// Agora, no formato FILETIME (intervalos de 100 ns desde 1601), como no registro.
+fn filetime_now() -> u64 {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    (unix.as_nanos() / 100) as u64 + 116_444_736_000_000_000
+}
+
 fn in_use(key: &RegKey) -> bool {
     let start: u64 = key.get_value("LastUsedTimeStart").unwrap_or(0);
     let stop: u64 = key.get_value("LastUsedTimeStop").unwrap_or(1);
-    start > 0 && stop == 0
+    let max_age = MAX_SESSION.as_nanos() as u64 / 100;
+    start > 0 && stop == 0 && filetime_now().saturating_sub(start) < max_age
+}
+
+/// Caminhos (em minúsculas) dos programas abertos agora. Só é consultado quando o registro
+/// diz que algum programa comum (não da Store) está usando o microfone ou a câmera.
+fn running_exes(system: &mut sysinfo::System) -> Vec<String> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet));
+    system
+        .processes()
+        .values()
+        .filter_map(|p| p.exe().map(|e| e.to_string_lossy().to_lowercase()))
+        .collect()
 }
 
 /// "Microsoft.WindowsCamera_8wekyb3d8bbwe" -> "WindowsCamera"; "C:#...#chrome.exe" -> "Chrome".
@@ -43,15 +66,22 @@ fn pretty(name: &str, packaged: bool) -> String {
     }
 }
 
-fn apps_using(capability: &str) -> Vec<String> {
+fn apps_using(capability: &str, system: &mut sysinfo::System) -> Vec<String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let Ok(base) = hkcu.open_subkey(format!(r"{BASE}\{capability}")) else { return Vec::new() };
     let mut apps = Vec::new();
+    let mut running: Option<Vec<String>> = None;
     for name in base.enum_keys().flatten() {
         if name == "NonPackaged" {
             if let Ok(non_packaged) = base.open_subkey(&name) {
                 for exe in non_packaged.enum_keys().flatten() {
-                    if non_packaged.open_subkey(&exe).map(|k| in_use(&k)).unwrap_or(false) {
+                    if !non_packaged.open_subkey(&exe).map(|k| in_use(&k)).unwrap_or(false) {
+                        continue;
+                    }
+                    // "C:#Pasta#app.exe" -> "c:\pasta\app.exe": só conta se o programa está aberto.
+                    let path = exe.replace('#', "\\").to_lowercase();
+                    let running = running.get_or_insert_with(|| running_exes(system));
+                    if running.iter().any(|p| *p == path) {
                         apps.push(pretty(&exe, false));
                     }
                 }
@@ -68,7 +98,8 @@ fn apps_using(capability: &str) -> Vec<String> {
 pub fn start() {
     thread::spawn(|| loop {
         let state = if hub::settings().module("privacy") {
-            PrivacyState { microphone: apps_using("microphone"), camera: apps_using("webcam") }
+            let mut system = sysinfo::System::new();
+            PrivacyState { microphone: apps_using("microphone", &mut system), camera: apps_using("webcam", &mut system) }
         } else {
             PrivacyState::default()
         };
