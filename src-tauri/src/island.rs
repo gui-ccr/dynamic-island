@@ -179,25 +179,36 @@ pub fn place() {
     let _ = win.set_position(PhysicalPosition::new(x, y));
 
     let hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    let mut core = core();
-    core.monitor = Some(monitor);
-    core.docked = docked;
-    core.top_offset = top_offset;
-    let appbar = core.appbar.get_or_insert_with(|| win::AppBar::new(hwnd));
+    // A AppBar conversa com o Explorer e com a própria janela (mensagens síncronas):
+    // nunca com o Mutex da ilha travado, senão a thread principal pode esperar para sempre.
+    let mut appbar = {
+        let mut core = core();
+        core.monitor = Some(monitor);
+        core.docked = docked;
+        core.top_offset = top_offset;
+        core.appbar.take().unwrap_or_else(|| win::AppBar::new(hwnd))
+    };
     if docked {
         let bottom = monitor.y + (BAR_H * monitor.scale).round() as i32;
         appbar.dock((monitor.x, monitor.y, monitor.x + monitor.w, bottom));
     } else {
         appbar.undock();
     }
+    core().appbar = Some(appbar);
+}
+
+fn undock() {
+    let appbar = CORE.get().and_then(|cell| lock(cell).appbar.take());
+    if let Some(mut appbar) = appbar {
+        appbar.undock();
+        if let Some(cell) = CORE.get() {
+            lock(cell).appbar = Some(appbar);
+        }
+    }
 }
 
 pub fn dispose() {
-    if let Some(cell) = CORE.get() {
-        if let Some(appbar) = lock(cell).appbar.as_mut() {
-            appbar.undock();
-        }
-    }
+    undock();
 }
 
 // ------------------------------------------------------------------ Estado
@@ -264,9 +275,7 @@ pub fn set_visible(visible: bool) {
             place();
         } else {
             let _ = win.hide();
-            if let Some(appbar) = core().appbar.as_mut() {
-                appbar.undock();
-            }
+            undock();
         }
     }
 }

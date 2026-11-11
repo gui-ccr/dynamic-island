@@ -1,7 +1,8 @@
 //! Comandos chamados pela interface (invoke) e reações às mudanças de configuração.
 //!
-//! Tudo que pode demorar (rede, APIs do Windows, arquivos) roda fora da thread principal
-//! (`async`), para a ilha nunca travar.
+//! Todos os comandos são `async`: rodam fora da thread principal. No Windows, um comando
+//! síncrono que cria janela (card da letra, card do Claude) trava a thread principal para
+//! sempre, e um que espera um Mutex segura a janela e a bandeja junto.
 
 use crate::model::{ClaudeResponse, IslandSizes};
 use crate::{claude, clipboard, devices, downloads, hub, integrations, island, lyrics, media, notes, notifications, privacy, secrets, shelf, spotify, tray};
@@ -68,27 +69,27 @@ pub fn snapshot() -> Value {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_sizes(sizes: IslandSizes) {
     island::set_sizes(sizes);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn toggle_pin() {
     island::toggle_pin();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_keyboard(active: bool) {
     island::set_keyboard(active);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_settings(patch: Value) {
     apply_settings(patch);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn media_command(command: String) {
     std::thread::spawn(move || media::command(&command));
 }
@@ -100,27 +101,27 @@ pub fn list_monitors() -> Value {
 
 // ------------------------------------------------------------------ Notificações e área de transferência
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notifications_clear() {
     notifications::clear();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clipboard_copy(id: String) {
     std::thread::spawn(move || clipboard::copy(&id));
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clipboard_remove(id: String) {
     clipboard::remove(&id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clipboard_clear() {
     clipboard::clear();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_text(text: String) {
     if text.len() < 2000 {
         std::thread::spawn(move || clipboard::copy_text(&text));
@@ -129,12 +130,12 @@ pub fn copy_text(text: String) {
 
 // ------------------------------------------------------------------ Claude
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn claude_dismiss(id: String) {
     claude::dismiss(&id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn claude_respond(id: String, response: ClaudeResponse) {
     claude::respond(&id, response);
 }
@@ -178,7 +179,7 @@ pub fn pick_folder(app: tauri::AppHandle) -> Option<String> {
 }
 
 /// Card separado, à direita da ilha, para ler e responder uma sessão.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reader_open(app: tauri::AppHandle, id: String) {
     if !claude::snapshot().iter().any(|s| s.id == id) {
         return;
@@ -222,7 +223,7 @@ fn island_right_edge(app: &tauri::AppHandle) -> Option<PhysicalPosition<i32>> {
     Some(PhysicalPosition::new(x, my + (10.0 * scale) as i32))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reader_close(app: tauri::AppHandle) {
     // Fecha de verdade: a janela não fica consumindo memória escondida.
     if let Some(win) = app.get_webview_window("reader") {
@@ -239,30 +240,30 @@ pub fn shelf_add(paths: Vec<String>) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shelf_remove(id: String) {
     shelf::remove(&id);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shelf_clear() {
     shelf::clear();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shelf_open(id: String) {
     shelf::open(&id);
 }
 
 /// Arrastar da ilha para outro app: mostra o arquivo selecionado no Explorer.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shelf_drag(id: String) {
     if let Some(path) = shelf::path_of(&id) {
         shelf::reveal(&path);
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_download(path: String, reveal: bool) {
     downloads::open(&path, reveal);
 }
@@ -278,7 +279,7 @@ pub fn set_secret(name: String, value: String) {
     integrations::refresh();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn refresh_integrations() {
     integrations::refresh();
 }
@@ -299,7 +300,7 @@ pub fn notes_save(data: Value) -> Result<(), String> {
 }
 
 /// Card redimensionável da letra. Abre ao lado da ilha; clicar de novo fecha.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lyrics_card_toggle(app: tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("lyrics") {
         let _ = win.close();
@@ -323,7 +324,7 @@ pub fn lyrics_card_toggle(app: tauri::AppHandle) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lyrics_card_close(app: tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("lyrics") {
         let _ = win.close();
@@ -341,14 +342,14 @@ fn allowed_url(raw: &str) -> bool {
         || host.ends_with(".zoom.us")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_url(url: String) {
     if allowed_url(&url) {
         crate::win::open(&url);
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_external(target: String) {
     let url = match target.as_str() {
         "spotify-dashboard" => "https://developer.spotify.com/dashboard",
