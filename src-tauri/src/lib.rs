@@ -6,6 +6,7 @@ mod clipboard;
 mod commands;
 mod devices;
 mod downloads;
+mod filedrop;
 mod hub;
 mod integrations;
 mod island;

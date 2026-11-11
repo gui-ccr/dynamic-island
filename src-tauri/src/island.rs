@@ -93,6 +93,8 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
         .additional_browser_args(crate::WEBVIEW_ARGS)
         .build()?;
     let _ = win.set_ignore_cursor_events(true);
+    // Arrastar arquivos: janela "pegadora" que aparece sobre a ilha durante o arrasto (filedrop.rs).
+    crate::filedrop::create();
 
     place();
     let _ = win.show();
@@ -328,6 +330,16 @@ fn hit_rect(core: &Core) -> Option<(i32, i32, i32, i32)> {
     Some((x, y, w, h))
 }
 
+/// Retângulo da ilha aberta (pixels físicos): onde a pegadora de arquivos fica.
+fn expanded_rect(core: &Core) -> Option<(i32, i32, i32, i32)> {
+    let monitor = core.monitor?;
+    let w = (core.sizes.expanded.width * monitor.scale).round() as i32;
+    let h = (core.sizes.expanded.height * monitor.scale).round() as i32;
+    let x = monitor.x + (monitor.w - w) / 2;
+    let y = monitor.y + (core.top_offset * monitor.scale).round() as i32;
+    Some((x, y, w, h))
+}
+
 fn inside(rect: Option<(i32, i32, i32, i32)>, (cx, cy): (i32, i32)) -> bool {
     rect.map(|(x, y, w, h)| cx >= x && cx <= x + w && cy >= y && cy <= y + h).unwrap_or(false)
 }
@@ -336,6 +348,10 @@ fn poll_loop() {
     let mut last_fullscreen = Instant::now();
     let mut last_monitor = Instant::now();
     let mut was_down = false;
+    // Arrastar arquivos: o botão foi apertado fora da ilha e o cursor entrou nela segurando.
+    let mut pressed_outside = false;
+    let mut catcher_on = false;
+    let mut released_at: Option<Instant> = None;
     loop {
         thread::sleep(POLL);
         if !is_visible() {
@@ -350,11 +366,34 @@ fn poll_loop() {
                 let core = core();
                 (core.state.pinned || core.keyboard, !inside(hit_rect(&core), cursor))
             };
+            pressed_outside = outside;
             if open && outside {
                 dismiss();
             }
         }
         was_down = down;
+
+        // Arrasto vindo de fora chegou na ilha: a pegadora cobre a ilha aberta até soltar.
+        if down && pressed_outside && !catcher_on {
+            let rect = {
+                let core = core();
+                inside(hit_rect(&core), cursor).then(|| expanded_rect(&core)).flatten()
+            };
+            if rect.is_some() {
+                crate::filedrop::show(rect);
+                catcher_on = true;
+                released_at = None;
+            }
+        }
+        if catcher_on && !down {
+            // Espera o "soltar" terminar antes de esconder.
+            let since = *released_at.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_millis(400) {
+                crate::filedrop::show(None);
+                catcher_on = false;
+                released_at = None;
+            }
+        }
 
         // "Seguir o mouse": troca de monitor só com a ilha fechada.
         if last_monitor.elapsed() >= MONITOR_EVERY {

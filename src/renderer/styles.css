@@ -2244,6 +2244,46 @@ button {
   animation: mc-bob 0.36s steps(1) infinite;
 }
 
+/* Ilha fechada, música sem letra e Claude trabalhando: os mascotes dançam no ritmo. */
+.c-dancers {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mascot.mc-dance {
+  width: 21px;
+  height: 14px;
+  animation: mc-dance 0.5s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+
+.mascot.mc-dance:nth-child(2) {
+  animation-delay: -0.25s;
+}
+
+.mascot.mc-dance:nth-child(3) {
+  animation-delay: -0.12s;
+}
+
+@keyframes mc-dance {
+  from {
+    transform: translateY(0) rotate(-9deg);
+  }
+  to {
+    transform: translateY(-3px) rotate(9deg);
+  }
+}
+
+/* Música pausada: param de dançar. */
+#island:not(.playing) .mc-dance,
+#island:not(.playing) .mc-dance * {
+  animation-play-state: paused;
+}
+
 .mc-working .mc-leg-a {
   animation: mc-step 0.36s steps(1) infinite;
 }
@@ -2641,7 +2681,19 @@ button {
   justify-content: center;
   gap: 8px;
   height: 100%;
+  min-height: 0;
+  /* Letra grande nunca cria barra de rolagem no painel. */
+  overflow: hidden;
   font-family: var(--font-display);
+}
+
+/* Linha comprida: letra menor para caber (sem cortar no meio da frase). */
+.ly-cur.long {
+  font-size: 15px;
+}
+
+.ly-cur.very-long {
+  font-size: 13px;
 }
 
 .ly-prev,
@@ -2666,10 +2718,16 @@ button {
   -webkit-box-orient: vertical;
 }
 
+/* Letra sem tempo: rola com a rodinha, mas sem barra de rolagem aparecendo. */
 .ly-plain {
   justify-content: flex-start;
   overflow-y: auto;
   gap: 2px;
+  scrollbar-width: none;
+}
+
+.ly-plain::-webkit-scrollbar {
+  display: none;
 }
 
 .ly-line {

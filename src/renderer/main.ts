@@ -435,8 +435,17 @@ function renderCompactContent(): void {
     case 'claude-media':
       replace(
         compactEl,
-        // Música + Claude trabalhando: capa, letra (se ligada) e o mascote no lugar do equalizador.
-        h('div', { class: 'c-row' }, art('c-art'), compactLyricOn() && compactLyric(), mascot('working', sessionColor(working[0].id)))
+        // Música + Claude trabalhando: com letra, capa + letra + mascote; sem letra, os
+        // mascotes das sessões ativas dançam no meio da ilha.
+        compactLyricOn()
+          ? h('div', { class: 'c-row' }, art('c-art'), compactLyric(), mascot('working', sessionColor(working[0].id)))
+          : h(
+              'div',
+              { class: 'c-row' },
+              art('c-art'),
+              h('div', { class: 'c-dancers' }, ...working.slice(0, 3).map((s) => mascot('working', sessionColor(s.id), 'mc-dance'))),
+              eq()
+            )
       );
       return;
 

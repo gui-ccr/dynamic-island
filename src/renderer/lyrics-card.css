@@ -75,15 +75,12 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: smooth;
+  /* Rola sozinha (e com a rodinha), sem barra de rolagem aparecendo. */
+  scrollbar-width: none;
 }
 
 .lc-lines::-webkit-scrollbar {
-  width: 6px;
-}
-
-.lc-lines::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
+  display: none;
 }
 
 .lc-line {

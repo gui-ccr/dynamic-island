@@ -134,6 +134,11 @@ export function tickLyrics(key: string | undefined, positionMs: number): void {
   const progress = index >= 0 ? lineProgress(lyrics, index, positionMs) : 0;
   const sing = (selector: string, text: string, karaoke: boolean) =>
     document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+      // Linha comprida na ilha aberta: fonte menor para caber sem rolagem.
+      if (el.classList.contains('ly-cur')) {
+        el.classList.toggle('long', text.length > 45 && text.length <= 80);
+        el.classList.toggle('very-long', text.length > 80);
+      }
       if (!karaoke) {
         if (el.dataset.karaoke !== undefined || el.textContent !== text) {
           delete el.dataset.karaoke;

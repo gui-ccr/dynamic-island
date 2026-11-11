@@ -64,6 +64,8 @@ function createTauriApi(): IslandApi {
       else if (payload.type === 'leave') callback({ type: 'leave', paths: [] });
       else if (payload.type === 'drop') callback({ type: 'drop', paths: payload.paths });
     });
+    // Receptor próprio da ilha (Rust, filedrop.rs): é por ele que o arrasto chega de verdade.
+    void listen<{ type: 'enter' | 'leave' | 'drop'; paths: string[] }>('island:file-drag', (e) => callback(e.payload));
   };
 
   return {
