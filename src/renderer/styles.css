@@ -188,6 +188,30 @@ button {
   opacity: 1;
 }
 
+/* Cor da capa: a cor principal da capa, no mesmo tom escuro do tema do Spotify (o texto
+   branco continua legível). Troca suave a cada música. */
+.skin-color {
+  background-color: var(--cover-mid, #000);
+  transition:
+    opacity 0.5s ease,
+    background-color 0.8s ease;
+}
+
+.skin-color::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.3) 100%);
+}
+
+#island[data-skin='color'] {
+  --ear-color: var(--cover-top, #000);
+}
+
+#island[data-skin='color'] .skin-color {
+  opacity: 1;
+}
+
 /* ------------------------------------------------------------------ Camadas */
 
 .layer {

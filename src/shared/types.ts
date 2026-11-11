@@ -64,7 +64,8 @@ export const IPC = {
 export type CompactMode = 'auto' | 'clock' | 'media' | 'claude';
 
 /** Fundo da ilha quando há música: verde do Spotify, capa desfocada ou preto. */
-export type MediaTheme = 'spotify' | 'artwork' | 'black';
+/** Fundo da ilha com música: verde do Spotify, capa com blur, cor da capa ou preto. */
+export type MediaTheme = 'spotify' | 'artwork' | 'color' | 'black';
 
 export interface SpotifySettings {
   /** Client ID do app criado em developer.spotify.com (necessário para fila e playlist). */

@@ -315,6 +315,13 @@ function applyTheme(): void {
   }
   islandEl.style.setProperty('--accent', accent);
   islandEl.style.setProperty('--art-tint', tint);
+  // Tema "cor da capa": a cor principal da capa, escura o bastante para o texto branco
+  // (mesma luminosidade do verde do tema Spotify). Sem capa, fica preto.
+  if (theme === 'color') {
+    const color = app.accent && hasMedia() ? app.accent : null;
+    islandEl.style.setProperty('--cover-top', color ? css(withLightness(color, 0.26)) : '#000');
+    islandEl.style.setProperty('--cover-mid', color ? css(withLightness(color, 0.2)) : '#000');
+  }
 
   const src = theme === 'artwork' ? thumbFor(app.track) : undefined;
   if (src && artBgEl.getAttribute('src') !== src) artBgEl.src = src;
@@ -1780,6 +1787,7 @@ function settingsPanel(): HTMLElement {
             [
               ['spotify', 'Spotify'],
               ['artwork', 'Capa com blur'],
+              ['color', 'Cor da capa'],
               ['black', 'Preto'],
             ],
             s.mediaTheme,
