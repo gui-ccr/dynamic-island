@@ -2,7 +2,7 @@
 // rolagem automática. Arraste pelo cabeçalho; redimensione pelas bordas.
 import type { Lyrics, Track } from '../shared/types';
 import { h, replace } from './dom';
-import { lineAt } from './lyrics';
+import { karaokeClear, karaokePaint, karaokeText, lineAt, lineProgress } from './lyrics';
 import { api } from './platform';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -65,11 +65,19 @@ function renderLines(): void {
 
 function tick(): void {
   if (!lyrics || !track || lyrics.key !== track.key) return;
-  const index = lineAt(lyrics, position());
+  const now = position();
+  const index = lineAt(lyrics, now);
+  const line = linesEl.querySelector<HTMLElement>(`.lc-line[data-i="${index}"]`);
+  // Karaokê: as palavras da linha cantada acendem conforme a música.
+  if (line && lyrics.lines[index].text.trim()) {
+    karaokeText(line, lyrics.lines[index].text);
+    karaokePaint(line, lineProgress(lyrics, index, now));
+  }
   if (index === current) return;
+  const previous = linesEl.querySelector<HTMLElement>(`.lc-line[data-i="${current}"]`);
+  if (previous) karaokeClear(previous, lyrics.lines[current]?.text || '♪');
   current = index;
   linesEl.querySelectorAll('.lc-line.on').forEach((el) => el.classList.remove('on'));
-  const line = linesEl.querySelector<HTMLElement>(`.lc-line[data-i="${index}"]`);
   if (!line) return;
   line.classList.add('on');
   if (Date.now() > userScrollUntil) {

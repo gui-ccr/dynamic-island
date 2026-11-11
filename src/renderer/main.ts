@@ -257,7 +257,7 @@ function mediaInFocus(): boolean {
 function sizes(): { visual: Size; hit: IslandSizes } {
   const layout = app.layout as Layout;
   const view = compactView();
-  const withLyric = view === 'media' && compactLyricOn();
+  const withLyric = (view === 'media' || view === 'claude-media') && compactLyricOn();
   const plain: Size =
     view === 'peek'
       ? layout.compact.peek
@@ -435,7 +435,8 @@ function renderCompactContent(): void {
     case 'claude-media':
       replace(
         compactEl,
-        h('div', { class: 'c-row' }, art('c-art'), mascot('working', sessionColor(working[0].id)))
+        // Música + Claude trabalhando: capa, letra (se ligada) e o mascote no lugar do equalizador.
+        h('div', { class: 'c-row' }, art('c-art'), compactLyricOn() && compactLyric(), mascot('working', sessionColor(working[0].id)))
       );
       return;
 

@@ -32,6 +32,56 @@ export function lineAt(lyrics: Lyrics, positionMs: number): number {
   return index;
 }
 
+// ------------------------------------------------------------------ Karaokê
+// O LRCLIB só dá o início de cada linha. O tempo cantado da linha é estimado pelo tamanho
+// do texto (~13 letras por segundo), sem passar do início da próxima linha; as palavras
+// acendem uma a uma nesse intervalo. Pausou, para; adiantou a música, acompanha.
+
+const MS_PER_CHAR = 75;
+
+/** Quanto da linha `index` já foi cantado agora (0 a 1). */
+export function lineProgress(lyrics: Lyrics, index: number, positionMs: number): number {
+  const line = lyrics.lines[index];
+  if (!line || line.time === null) return 0;
+  const next = lyrics.lines.slice(index + 1).find((l) => l.time !== null);
+  const gap = next?.time != null ? next.time - line.time : 5000;
+  const sung = Math.max(600, Math.min(gap * 0.92, line.text.length * MS_PER_CHAR + 400));
+  return Math.min(1, Math.max(0, (positionMs + 250 - line.time) / sung));
+}
+
+/** Põe o texto da linha em palavras (uma vez por linha) para o karaokê. */
+export function karaokeText(el: HTMLElement, text: string): boolean {
+  if (el.dataset.karaoke === text) return false;
+  el.dataset.karaoke = text;
+  const parts = text.split(/(\s+)/);
+  el.replaceChildren(
+    ...parts.map((part) => (/^\s+$/.test(part) || !part ? document.createTextNode(part) : h('span', { class: 'kw', text: part })))
+  );
+  return true;
+}
+
+/** Acende as palavras até `progress` (proporcional ao número de letras). */
+export function karaokePaint(el: HTMLElement, progress: number): void {
+  const words = el.querySelectorAll<HTMLElement>('.kw');
+  const total = [...words].reduce((sum, w) => sum + (w.textContent?.length ?? 0), 0) || 1;
+  let before = 0;
+  const sungChars = progress * total;
+  words.forEach((word) => {
+    const len = word.textContent?.length ?? 0;
+    const p = Math.min(1, Math.max(0, (sungChars - before) / (len || 1)));
+    before += len;
+    const value = p.toFixed(3);
+    if (word.style.getPropertyValue('--kp') !== value) word.style.setProperty('--kp', value);
+  });
+}
+
+/** Volta a linha para texto simples (quando deixa de ser a cantada). */
+export function karaokeClear(el: HTMLElement, text: string): void {
+  if (el.dataset.karaoke === undefined) return;
+  delete el.dataset.karaoke;
+  el.textContent = text;
+}
+
 function textAt(lyrics: Lyrics, index: number): string {
   const line = lyrics.lines[index];
   return line ? line.text || '♪' : '';
@@ -77,9 +127,33 @@ export function tickLyrics(key: string | undefined, positionMs: number): void {
     return;
   }
   const index = lineAt(lyrics, positionMs);
-  // Antes da primeira linha e nos trechos sem voz: "♪" em vez de sumir.
-  set('.js-lyric', index >= 0 ? textAt(lyrics, index) : '♪');
   set('.js-ly-prev', index > 0 ? textAt(lyrics, index - 1) : '');
-  set('.js-ly-cur', index >= 0 ? textAt(lyrics, index) : textAt(lyrics, 0));
   set('.js-ly-next', textAt(lyrics, index + 1));
+
+  // Linha cantada (ilha fechada e aberta): karaokê palavra por palavra.
+  const progress = index >= 0 ? lineProgress(lyrics, index, positionMs) : 0;
+  const sing = (selector: string, text: string, karaoke: boolean) =>
+    document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+      if (!karaoke) {
+        if (el.dataset.karaoke !== undefined || el.textContent !== text) {
+          delete el.dataset.karaoke;
+          el.textContent = text;
+          el.classList.remove('ly-anim');
+          void el.offsetWidth;
+          el.classList.add('ly-anim');
+        }
+        return;
+      }
+      if (karaokeText(el, text)) {
+        el.classList.remove('ly-anim');
+        void el.offsetWidth;
+        el.classList.add('ly-anim');
+      }
+      karaokePaint(el, progress);
+    });
+  // Antes da primeira linha e nos trechos sem voz: "♪" em vez de sumir.
+  const text = index >= 0 ? textAt(lyrics, index) : '';
+  const voiced = index >= 0 && lyrics.lines[index].text.trim() !== '';
+  sing('.js-lyric', voiced ? text : '♪', voiced);
+  sing('.js-ly-cur', voiced ? text : index >= 0 ? '♪' : textAt(lyrics, 0), voiced);
 }
