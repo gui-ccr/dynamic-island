@@ -50,7 +50,7 @@ import {
   setDownloadDone,
   startTimerMinutes,
 } from './extras';
-import { compactLyric, lyricsFor, lyricsView, setLyrics, tickLyrics } from './lyrics';
+import { compactLyric, lyricsFor, lyricsView, setLyrics, syncedLyricsFor, tickLyrics } from './lyrics';
 import { initNotes, notesEditing, notesKey, notesPanel, quickNote, setNotes } from './notes';
 import { check as checkUpdate } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -177,6 +177,8 @@ let lastSizes = '';
 const settings = (): Settings => app.settings as Settings;
 const focusOn = () => settings().focus === true;
 const lyricsOn = () => settings().lyrics?.enabled === true;
+/** Linha da letra na ilha fechada: opção ligada e letra sincronizada da faixa já carregada. */
+const compactLyricOn = () => lyricsOn() && settings().lyrics?.compact === true && syncedLyricsFor(app.track?.key) !== null;
 const uiScale = () => {
   const scale = settings().ui?.scale ?? 1;
   return scale >= 0.7 && scale <= 1.5 ? scale : 1;
@@ -254,7 +256,7 @@ function mediaInFocus(): boolean {
 function sizes(): { visual: Size; hit: IslandSizes } {
   const layout = app.layout as Layout;
   const view = compactView();
-  const withLyric = view === 'media' && lyricsOn() && settings().lyrics?.compact && lyricsFor(app.track?.key);
+  const withLyric = view === 'media' && compactLyricOn();
   const base: Size =
     view === 'peek'
       ? layout.compact.peek
@@ -352,7 +354,7 @@ function renderCompact(): void {
         : app.peek?.title,
     upcomingMeeting()?.id,
     extra.downloads.length,
-    lyricsOn() && settings().lyrics?.compact && lyricsFor(app.track?.key) ? 'ly' : '',
+    compactLyricOn() ? 'ly' : '',
   ].join('|');
   if (key === lastCompactKey) return;
   lastCompactKey = key;
@@ -375,7 +377,7 @@ function renderCompact(): void {
       return;
 
     case 'media': {
-      const showLyric = lyricsOn() && settings().lyrics?.compact && lyricsFor(app.track?.key);
+      const showLyric = compactLyricOn();
       replace(compactEl, h('div', { class: 'c-row' }, art('c-art'), showLyric && compactLyric(), eq()));
       return;
     }
@@ -589,8 +591,8 @@ function renderExpanded(): void {
   }
 
   // Não recria o painel enquanto você digita (perderia o cursor e a seleção).
-  if (app.keyboard && ['claude', 'settings', 'timer', 'calendar', 'github', 'notes'].includes(tab)) return;
-  if (tab === 'notes' && notesEditing()) return;
+  // Notas: a própria chave da aba ignora o texto que está sendo digitado.
+  if (app.keyboard && ['claude', 'settings', 'timer', 'calendar', 'github'].includes(tab)) return;
   const key = `${app.quick}|${panelKey(tab)}`;
   if (key === lastPanelKey) return;
   const sameTab = lastPanelKey.startsWith(`${app.quick}|${tab}|`);
@@ -1872,7 +1874,8 @@ function render(): void {
 
 function showPeek(peek: Peek): void {
   // Modo foco: nada de prévias (o fim do timer continua aparecendo na ilha fechada).
-  if (!settings().peek || focusOn() || app.state.expanded || app.state.fullscreen) return;
+  const important = peek.kind === 'info' && peek.important === true;
+  if (!settings().peek || (focusOn() && !important) || app.state.expanded || app.state.fullscreen) return;
   app.peek = peek;
   window.clearTimeout(peekTimer);
   peekTimer = window.setTimeout(() => {
@@ -2006,7 +2009,23 @@ async function start(): Promise<void> {
   });
 
   api.onClipboard((items) => {
+    const newest = items[0];
+    const isNew = newest && newest.id !== app.clipboard[0]?.id && !app.clipboard.some((c) => c.id === newest.id);
     app.clipboard = items;
+    if (isNew && settings().modules.clipboard) {
+      showPeek({
+        kind: 'info',
+        icon: 'clipboard',
+        color: '#64d2ff',
+        app: 'Área de transferência',
+        title: 'Copiado',
+        body:
+          newest.kind === 'image'
+            ? `Imagem${newest.width && newest.height ? ` ${newest.width}×${newest.height}` : ''}`
+            : (newest.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 90),
+        tab: 'clipboard',
+      });
+    }
     render();
   });
 

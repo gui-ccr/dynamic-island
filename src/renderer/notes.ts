@@ -31,14 +31,25 @@ export function initNotes(context: NotesContext, initial: NotesData | null): voi
 
 export function setNotes(next: NotesData | null): void {
   data = next && next.groups.length ? next : { groups: [{ id: 'geral', name: 'Geral', color: NOTE_COLORS[0] }], notes: [] };
+  // Notas vazias que sobraram (ex.: criadas e nunca escritas) não aparecem.
+  data.notes = data.notes.filter((n) => n.text.trim() !== '' || n.id === editingNote);
   if (!data.groups.some((g) => g.id === activeGroup)) activeGroup = data.groups[0].id;
 }
 
 /** Algo está sendo editado (a ilha não deve recriar o painel). */
 export const notesEditing = (): boolean => editingNote !== null || editingGroup;
 
-/** Chave para saber quando redesenhar a aba. */
-export const notesKey = (): string => JSON.stringify([data, activeGroup, editingNote, editingGroup]);
+/**
+ * Chave para saber quando redesenhar a aba. Editando, o texto digitado (nota ou nome do
+ * grupo) fica de fora: redesenhar no meio da digitação perderia o cursor. Abrir/fechar a
+ * edição, cor, grupo e fixar continuam redesenhando.
+ */
+export const notesKey = (): string => {
+  if (!notesEditing()) return JSON.stringify([data, activeGroup, editingNote, editingGroup]);
+  const groups = data.groups.map((g) => [g.id, g.color]);
+  const notes = data.notes.map((n) => [n.id, n.groupId, n.color, n.pinned]);
+  return JSON.stringify([groups, notes, activeGroup, editingNote, editingGroup]);
+};
 
 function persist(): void {
   window.clearTimeout(saveTimer);

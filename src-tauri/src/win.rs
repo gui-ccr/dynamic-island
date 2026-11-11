@@ -12,6 +12,35 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GWL_STYLE, WS_CAPTION, WS_THICKFRAME,
 };
 
+/// Traz a janela para o primeiro plano com o foco do teclado.
+///
+/// O Windows só deixa um app pegar o foco se ele já estiver em primeiro plano (o atalho
+/// global dá essa permissão; um clique na ilha, que não ativa, não dá). Ligando a fila de
+/// entrada à do app em primeiro plano por um instante, o pedido é aceito.
+/// Precisa rodar na thread da janela (a principal).
+pub fn force_foreground(hwnd: isize) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::{BringWindowToTop, GetWindowThreadProcessId, SetForegroundWindow};
+    let hwnd = HWND(hwnd as *mut _);
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground == hwnd {
+            let _ = SetFocus(Some(hwnd));
+            return;
+        }
+        let me = GetCurrentThreadId();
+        let other = GetWindowThreadProcessId(foreground, None);
+        let attached = other != 0 && other != me && AttachThreadInput(me, other, true).as_bool();
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(Some(hwnd));
+        if attached {
+            let _ = AttachThreadInput(me, other, false);
+        }
+    }
+}
+
 /// Posição do cursor em pixels físicos.
 pub fn cursor() -> (i32, i32) {
     let mut point = POINT::default();

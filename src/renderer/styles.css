@@ -2369,6 +2369,21 @@ button {
   right: 6px;
 }
 
+/* Não perturbe ligado: lua roxa à esquerda da ilha fechada. */
+#island.focus:not(.expanded) .surface > .layer-compact::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: -2px 1px 0 0 #bf5af2;
+  transform: translateY(-50%) rotate(-20deg);
+  z-index: 3;
+  pointer-events: none;
+}
+
 .pv-dot {
   width: 8px;
   height: 8px;

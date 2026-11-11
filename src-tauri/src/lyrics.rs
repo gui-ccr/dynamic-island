@@ -93,16 +93,17 @@ fn to_lyrics(key: &str, body: &Value) -> Option<Lyrics> {
     })
 }
 
-fn fetch(key: &str, title: &str, artist: &str, album: &str, duration: f64) -> Option<Lyrics> {
+/// `Err` = falha de rede/servidor (tenta de novo depois); `Ok(None)` = a música não tem letra.
+fn fetch(key: &str, title: &str, artist: &str, album: &str, duration: f64) -> Result<Option<Lyrics>, ()> {
     let client = reqwest::blocking::Client::builder()
         .user_agent("DynamicIsland/0.2 (Windows)")
         .timeout(Duration::from_secs(10))
         .build()
-        .ok()?;
+        .map_err(|_| ())?;
     let artist_main = artist.split([',', '&']).next().unwrap_or(artist).trim();
 
-    // 1) Busca exata (título, artista, álbum e duração).
-    let exact = client
+    // 1) Busca exata (título, artista, álbum e duração). 404 = não achou, segue para a busca.
+    let response = client
         .get("https://lrclib.net/api/get")
         .query(&[
             ("track_name", title),
@@ -111,28 +112,33 @@ fn fetch(key: &str, title: &str, artist: &str, album: &str, duration: f64) -> Op
             ("duration", &format!("{}", duration.round() as i64)),
         ])
         .send()
-        .ok()
-        .filter(|r| r.status().is_success())
-        .and_then(|r| r.json::<Value>().ok());
-    if let Some(found) = exact.as_ref().and_then(|b| to_lyrics(key, b)) {
-        return Some(found);
+        .map_err(|_| ())?;
+    if response.status().is_success() {
+        if let Some(found) = response.json::<Value>().ok().as_ref().and_then(|b| to_lyrics(key, b)) {
+            return Ok(Some(found));
+        }
+    } else if response.status() != reqwest::StatusCode::NOT_FOUND {
+        return Err(());
     }
 
     // 2) Busca aberta com o título limpo; prefere letra sincronizada e duração parecida.
-    let results = client
+    let response = client
         .get("https://lrclib.net/api/search")
         .query(&[("track_name", clean_title(title).as_str()), ("artist_name", artist_main)])
         .send()
-        .ok()?
-        .json::<Value>()
-        .ok()?;
-    let mut candidates: Vec<&Value> = results.as_array()?.iter().collect();
+        .map_err(|_| ())?;
+    if !response.status().is_success() {
+        return Err(());
+    }
+    let results = response.json::<Value>().map_err(|_| ())?;
+    let Some(list) = results.as_array() else { return Ok(None) };
+    let mut candidates: Vec<&Value> = list.iter().collect();
     candidates.sort_by_key(|c| {
         let synced = c.get("syncedLyrics").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false);
         let diff = (c.get("duration").and_then(Value::as_f64).unwrap_or(0.0) - duration).abs() as i64;
         (!synced as i64, diff)
     });
-    candidates.into_iter().find_map(|c| to_lyrics(key, c))
+    Ok(candidates.into_iter().find_map(|c| to_lyrics(key, c)))
 }
 
 /// Música mudou: busca a letra (uma vez por faixa) se a opção estiver ligada.
@@ -162,17 +168,28 @@ pub fn track_changed(key: &str, title: &str, artist: &str, album: &str, duration
     publish(None);
     let (key, title, artist, album) = (key.to_string(), title.to_string(), artist.to_string(), album.to_string());
     thread::spawn(move || {
-        let found = fetch(&key, &title, &artist, &album, duration);
-        let still_wanted = {
-            let mut state = lock(&STATE);
-            state.cache.insert(key.clone(), found.clone());
-            if state.cache.len() > 200 {
-                state.cache.clear();
+        let wanted = |key: &str| lock(&STATE).wanted.as_deref() == Some(key);
+        // Falha de rede não vira "sem letra": tenta de novo enquanto a música continua tocando.
+        let mut found = None;
+        for wait in [0u64, 5, 15, 45] {
+            thread::sleep(Duration::from_secs(wait));
+            if !wanted(&key) {
+                return;
             }
-            state.wanted.as_deref() == Some(key.as_str())
-        };
-        if still_wanted {
-            publish(found);
+            if let Ok(result) = fetch(&key, &title, &artist, &album, duration) {
+                let mut state = lock(&STATE);
+                if state.cache.len() > 200 {
+                    state.cache.clear();
+                }
+                state.cache.insert(key.clone(), result.clone());
+                found = Some(result);
+                break;
+            }
+        }
+        if let Some(result) = found {
+            if wanted(&key) {
+                publish(result);
+            }
         }
     });
 }

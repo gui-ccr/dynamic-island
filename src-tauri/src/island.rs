@@ -259,7 +259,13 @@ pub fn set_keyboard(active: bool) {
         let _ = win.set_focusable(active);
         if active {
             let _ = win.set_ignore_cursor_events(false);
-            let _ = win.set_focus();
+            let hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+            let focus_win = win.clone();
+            // Na thread principal: pega o primeiro plano e depois põe o foco no WebView.
+            let _ = win.run_on_main_thread(move || {
+                win::force_foreground(hwnd);
+                let _ = focus_win.set_focus();
+            });
         }
     }
     // A janela está recebendo cliques agora; o loop volta a deixá-los passar quando o

@@ -28,7 +28,9 @@ export interface InfoPeek {
   app: string;
   title: string;
   body: string;
-  tab: ExtraTab;
+  tab: ExtraTab | 'clipboard';
+  /** Aparece mesmo com o Não perturbe ligado (bateria, como no iPhone). */
+  important?: boolean;
 }
 
 export interface ExtrasContext {
@@ -78,7 +80,8 @@ export function initExtras(context: ExtrasContext): void {
   void initBattery();
 }
 
-const LOW_BATTERY = 15;
+const LOW_BATTERY = 20;
+const CRITICAL_BATTERY = 10;
 
 // ------------------------------------------------------------------ Bateria do PC
 
@@ -99,22 +102,37 @@ async function initBattery(): Promise<void> {
     const present = !(battery.charging && battery.level === 1 && battery.chargingTime === 0);
     const previous = extra.battery;
     extra.battery = present ? { level, charging: battery.charging, dischargingTime: battery.dischargingTime } : null;
-    const crossedLow = !battery.charging && level <= LOW_BATTERY && (!previous || previous.level > LOW_BATTERY || previous.charging);
-    if (present && crossedLow) {
-      ctx.peek({
-        kind: 'info',
-        icon: 'battery',
-        color: '#ff453a',
-        app: 'Bateria',
-        title: 'Bateria fraca',
-        body: `${level}% restante. Conecte o carregador.`,
-        tab: 'devices',
-      });
-    }
+    if (present) batteryPeek(previous, extra.battery as BatteryInfo);
     ctx.render();
   };
   for (const name of ['levelchange', 'chargingchange', 'dischargingtimechange']) battery.addEventListener(name, update);
   update();
+}
+
+/** Avisos da bateria: carregador conectado/desconectado, carregada, fraca e crítica. */
+function batteryPeek(previous: BatteryInfo | null, now: BatteryInfo): void {
+  if (!previous) return; // primeira leitura: só estado, sem aviso
+  const peek = (icon: IconName, color: string, title: string, body: string) =>
+    ctx.peek({ kind: 'info', icon, color, app: 'Bateria', title, body, tab: 'devices', important: true });
+
+  if (now.charging !== previous.charging) {
+    if (now.charging) {
+      peek('bolt', '#30d158', 'Carregando', `${now.level}% · carregador conectado`);
+    } else {
+      const left = Number.isFinite(now.dischargingTime) && now.dischargingTime > 0 ? ` · ${fmt.hoursMinutes(now.dischargingTime)} restantes` : '';
+      peek('battery', now.level <= LOW_BATTERY ? '#ff453a' : '#ffffff', 'Na bateria', `${now.level}%${left}`);
+    }
+    return;
+  }
+  if (now.charging) {
+    if (now.level >= 100 && previous.level < 100) peek('bolt', '#30d158', 'Bateria carregada', '100% · pode desconectar o carregador');
+    return;
+  }
+  if (now.level <= CRITICAL_BATTERY && previous.level > CRITICAL_BATTERY) {
+    peek('battery', '#ff453a', 'Bateria crítica', `${now.level}% restante. Conecte o carregador agora.`);
+  } else if (now.level <= LOW_BATTERY && previous.level > LOW_BATTERY) {
+    peek('battery', '#ff9f0a', 'Bateria fraca', `${now.level}% restante. Conecte o carregador.`);
+  }
 }
 
 /** Indicador pequeno de bateria para o topo da ilha aberta. */
