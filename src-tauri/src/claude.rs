@@ -6,6 +6,12 @@
 //!   POST /claude        monitoramento: responde na hora.
 //!   POST /claude/wait   PermissionRequest e Stop: a resposta fica aberta até você decidir
 //!                       na ilha ou o tempo acabar.
+//!
+//! O PermissionRequest segura o Claude (é ele quem decide a permissão). O Stop NÃO pode
+//! segurar: um hook de Stop comum deixa o terminal preso em "running Stop hooks…" pelo tempo
+//! todo da espera. Por isso ele roda com `asyncRewake`: fica em segundo plano, o terminal é
+//! liberado na hora e, se você responder pela ilha, o hook sai com código 2 e acorda o Claude
+//! com a sua resposta.
 
 use crate::hub::{self, lock};
 use crate::model::{ClaudeHistoryItem, ClaudePending, ClaudeResponse, ClaudeSession};
@@ -29,6 +35,8 @@ const DENY_MESSAGE: &str = "O usuário negou esta ação pela Dynamic Island.";
 /// Tempo-limite (s) dos hooks que esperam resposta: cobre a espera máxima de 10 min.
 const WAIT_TIMEOUT_S: u64 = 660;
 const HOOK_FLAG: &str = "--claude-hook";
+/// Eventos cuja espera roda em segundo plano (`asyncRewake`), sem prender o terminal.
+const REWAKE_EVENTS: [&str; 1] = ["Stop"];
 /// Hooks antigos (versão Electron/Node), substituídos ao atualizar.
 const OLD_MARKER: &str = "claude-hook.mjs";
 
@@ -254,6 +262,10 @@ fn apply(event: &Value, can_wait: bool) -> bool {
             .then(|| session.clone());
         (waits, alert)
     };
+    // Você respondeu pelo terminal: o hook de Stop que esperava em segundo plano pode sair.
+    if name == "UserPromptSubmit" {
+        close_waiter(&id, "");
+    }
     emit_change();
     if let Some(session) = alert {
         hub::emit("claude:alert", session);
@@ -639,7 +651,7 @@ pub fn hooks_installed() -> bool {
     })
 }
 
-/// Instalados por uma versão anterior (faltando eventos, Node, tempo-limite menor)?
+/// Instalados por uma versão anterior (faltando eventos, Node, tempo-limite menor, Stop bloqueante)?
 pub fn hooks_outdated() -> bool {
     let Ok((settings, _)) = read_settings() else { return false };
     let any = MONITOR_EVENTS.iter().chain(WAITING_EVENTS.iter()).any(|e| !ours_for(&settings, e).is_empty());
@@ -652,6 +664,8 @@ pub fn hooks_outdated() -> bool {
         ours.is_empty()
             || ours.iter().any(|h| h.get("command").and_then(Value::as_str) != Some(exe.as_str()))
             || (WAITING_EVENTS.contains(event) && ours.iter().any(|h| h.get("timeout").and_then(Value::as_u64).unwrap_or(0) < WAIT_TIMEOUT_S))
+            // Stop bloqueante (versões antigas) prende o terminal durante a espera.
+            || (REWAKE_EVENTS.contains(event) && ours.iter().any(|h| h.get("asyncRewake").and_then(Value::as_bool) != Some(true)))
     })
 }
 
@@ -695,7 +709,9 @@ pub fn set_hooks(install: bool) -> Result<(), String> {
             })
             .collect();
         if install {
-            let hook = if WAITING_EVENTS.contains(event) {
+            let hook = if REWAKE_EVENTS.contains(event) {
+                json!({ "type": "command", "command": command, "timeout": WAIT_TIMEOUT_S, "asyncRewake": true })
+            } else if WAITING_EVENTS.contains(event) {
                 json!({ "type": "command", "command": command, "timeout": WAIT_TIMEOUT_S })
             } else {
                 json!({ "type": "command", "command": command, "timeout": 5, "async": true })
@@ -726,8 +742,9 @@ pub fn set_hooks(install: bool) -> Result<(), String> {
 
 /// Executado quando o Claude Code chama `Dynamic Island.exe --claude-hook`.
 ///
-/// Regras: nunca imprime nada além da decisão, sempre sai com código 0 e, se a ilha estiver
-/// fechada, sai na hora.
+/// Regras: nunca imprime nada além da decisão e, se a ilha estiver fechada, sai na hora. Sai
+/// com código 0, exceto quando você respondeu a um Stop pela ilha: aí a resposta vai para
+/// stderr com código 2, que é o que acorda o Claude (`asyncRewake`) e o faz continuar.
 pub fn run_hook() {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
@@ -758,6 +775,19 @@ pub fn run_hook() {
     // Só a decisão (um objeto JSON) vai para stdout.
     if let Some((_, body)) = response.split_once("\r\n\r\n") {
         let body = body.trim();
+        if REWAKE_EVENTS.contains(&event.as_str()) {
+            let reply = serde_json::from_str::<Value>(body)
+                .ok()
+                .and_then(|v| v.get("reason").and_then(Value::as_str).map(String::from))
+                .unwrap_or_default();
+            if !reply.trim().is_empty() {
+                eprint!("O usuário respondeu pela Dynamic Island. Trate como a próxima mensagem dele:
+{}", reply.trim());
+                let _ = std::io::stderr().flush();
+                std::process::exit(2);
+            }
+            return;
+        }
         if body.starts_with('{') {
             print!("{body}");
             let _ = std::io::stdout().flush();

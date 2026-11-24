@@ -54,7 +54,7 @@ Para fechar o app: ícone na bandeja → **Sair**.
 
 ### Agentes do Claude Code
 
-Sessões abertas aparecem sozinhas. Para ver as respostas e **responder pela ilha**, conecte: Configurações → Claude → Conectar (faz backup do `~/.claude/settings.json` antes). O próprio executável do app é o hook (`--claude-hook`), sem depender do Node. A ilha espera sua resposta por até 10 minutos (configurável); depois a pergunta volta para o terminal.
+Sessões abertas aparecem sozinhas. Para ver as respostas e **responder pela ilha**, conecte: Configurações → Claude → Conectar (faz backup do `~/.claude/settings.json` antes). O próprio executável do app é o hook (`--claude-hook`), sem depender do Node. A ilha espera sua resposta por até 10 minutos (configurável); depois a pergunta volta para o terminal. Essa espera não prende o terminal: quando o Claude termina, o hook de Stop fica em segundo plano (`asyncRewake`) e só acorda o Claude se você responder pela ilha.
 
 ### Spotify: fila e playlist
 
