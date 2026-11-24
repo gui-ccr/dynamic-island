@@ -50,6 +50,10 @@ import {
   type InfoPeek,
   setDownloadDone,
   startTimerMinutes,
+  pauseTimer,
+  resumeTimer,
+  resetTimer,
+  timerPick,
 } from './extras';
 import { compactLyric, lyricsFor, lyricsView, setLyrics, syncedLyricsFor, tickLyrics } from './lyrics';
 import { initNotes, notesEditing, notesKey, notesPanel, quickNote, setNotes } from './notes';
@@ -57,6 +61,7 @@ import { check as checkUpdate } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 
 type Tab =
+  | 'home'
   | 'media'
   | 'notifications'
   | 'claude'
@@ -87,6 +92,8 @@ type Peek = { kind: 'notification'; item: NotificationItem } | { kind: 'claude';
 const islandEl = document.getElementById('island') as HTMLDivElement;
 const compactEl = document.getElementById('compact') as HTMLDivElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
+const topLeftEl = document.getElementById('top-left') as HTMLDivElement;
+const topDotsEl = document.getElementById('top-dots') as HTMLDivElement;
 const topRightEl = document.getElementById('top-right') as HTMLDivElement;
 const panelEl = document.getElementById('panel') as HTMLElement;
 const artBgEl = document.getElementById('art-bg') as HTMLImageElement;
@@ -94,20 +101,38 @@ const artBgEl = document.getElementById('art-bg') as HTMLImageElement;
 const PEEK_MS = 5000;
 const COPIED_MS = 1200;
 
-const TABS: { id: Tab; icon: IconName; label: string }[] = [
-  { id: 'media', icon: 'music', label: 'Música' },
-  { id: 'notifications', icon: 'bell', label: 'Notificações' },
-  { id: 'claude', icon: 'spark', label: 'Agentes do Claude' },
-  { id: 'calendar', icon: 'calendar', label: 'Agenda' },
-  { id: 'github', icon: 'git', label: 'GitHub' },
-  { id: 'clipboard', icon: 'clipboard', label: 'Área de transferência' },
-  { id: 'notes', icon: 'note', label: 'Notas' },
-  { id: 'shelf', icon: 'shelf', label: 'Arquivos e downloads' },
-  { id: 'timer', icon: 'timer', label: 'Timer' },
-  { id: 'devices', icon: 'headphones', label: 'Bateria e dispositivos' },
-  { id: 'clock', icon: 'clock', label: 'Relógio' },
-  { id: 'settings', icon: 'settings', label: 'Configurações' },
+/** `short`: rótulo da aba ativa na barra de baixo (fonte mono, maiúsculas). */
+const TABS: { id: Tab; icon: IconName; label: string; short: string }[] = [
+  { id: 'home', icon: 'home', label: 'Início', short: 'Início' },
+  { id: 'media', icon: 'music', label: 'Música', short: 'Música' },
+  { id: 'notifications', icon: 'bell', label: 'Notificações', short: 'Avisos' },
+  { id: 'claude', icon: 'spark', label: 'Agentes do Claude', short: 'Claude' },
+  { id: 'calendar', icon: 'calendar', label: 'Agenda', short: 'Agenda' },
+  { id: 'github', icon: 'git', label: 'GitHub', short: 'GitHub' },
+  { id: 'clipboard', icon: 'clipboard', label: 'Área de transferência', short: 'Cópias' },
+  { id: 'notes', icon: 'note', label: 'Notas', short: 'Notas' },
+  { id: 'shelf', icon: 'shelf', label: 'Arquivos e downloads', short: 'Arquivos' },
+  { id: 'timer', icon: 'timer', label: 'Timer', short: 'Foco' },
+  { id: 'devices', icon: 'headphones', label: 'Bateria e dispositivos', short: 'Bateria' },
+  { id: 'clock', icon: 'clock', label: 'Relógio', short: 'Relógio' },
+  { id: 'settings', icon: 'settings', label: 'Configurações', short: 'Ajustes' },
 ];
+
+/** Cor que "acende" o vidro da ilha aberta, por aba. */
+const TAB_GLOW: Partial<Record<Tab, string>> = {
+  home: '#b8693a',
+  claude: '#d97757',
+  timer: '#6a4fd8',
+  notifications: '#3d6fd6',
+  calendar: '#c2453f',
+  github: '#5a6b7d',
+  clipboard: '#2f8fb0',
+  notes: '#c99a2e',
+  shelf: '#4e7d5b',
+  devices: '#2e9e6a',
+  clock: '#7a6a58',
+  settings: '#6b6560',
+};
 
 const CLAUDE_LABEL: Record<ClaudeStatus, string> = {
   working: 'Trabalhando',
@@ -214,7 +239,8 @@ function visibleTabs(): Tab[] {
 }
 
 function currentTab(): Tab {
-  return visibleTabs().includes(app.tab) ? app.tab : 'clock';
+  const tabs = visibleTabs();
+  return tabs.includes(app.tab) ? app.tab : tabs.includes('home') ? 'home' : 'clock';
 }
 
 /** O que a ilha fechada mostra agora. */
@@ -301,6 +327,13 @@ function renderShell(): void {
 }
 
 function applyTheme(): void {
+  // Vidro da ilha aberta: brilho na cor da aba (na música e no início, a cor da capa).
+  const tab = currentTab();
+  islandEl.dataset.tab = tab;
+  const cover = app.accent && hasMedia() ? css(withLightness(app.accent, 0.42)) : null;
+  const glow = tab === 'media' ? (cover ?? '#5b5b66') : (TAB_GLOW[tab] ?? '#6b6560');
+  islandEl.style.setProperty('--glow', glow);
+
   let theme: MediaTheme | 'none' = mediaInFocus() ? settings().mediaTheme : 'none';
   if (theme === 'spotify' && app.track?.source && app.track.source !== 'Spotify') theme = 'artwork';
   islandEl.dataset.skin = theme;
@@ -397,6 +430,7 @@ function renderCompactContent(): void {
     upcomingMeeting()?.id,
     extra.downloads.length,
     compactLyricOn() ? 'ly' : '',
+    settings().compactMode,
   ].join('|');
   if (key === lastCompactKey) return;
   lastCompactKey = key;
@@ -407,14 +441,18 @@ function renderCompactContent(): void {
       return;
 
     case 'clock':
+      // Automático e sem nada acontecendo: só os olhos piscando (como na foto de referência).
+      // No modo "Relógio", data e hora.
       replace(
         compactEl,
-        h(
-          'div',
-          { class: 'c-row' },
-          h('span', { class: 'c-date js-date', text: fmt.shortDate() }),
-          h('span', { class: 'c-time js-time', text: fmt.clockTime() })
-        )
+        settings().compactMode === 'auto'
+          ? h('div', { class: 'c-row c-idle', title: `${fmt.longDate()} · ${fmt.clockTime()}` }, eyes('c-eyes'))
+          : h(
+              'div',
+              { class: 'c-row' },
+              h('span', { class: 'c-date js-date', text: fmt.shortDate() }),
+              h('span', { class: 'c-time js-time', text: fmt.clockTime() })
+            )
       );
       return;
 
@@ -601,22 +639,55 @@ function renderExpanded(): void {
           on: { click: () => selectTab(id) },
         },
         icon(meta.icon),
+        // A aba ativa vira uma pílula com o nome, como nas fotos de referência.
+        id === tab && h('span', { class: 'tab-label', text: meta.short }),
         badge > 0 && h('span', { class: 'badge', text: String(badge) })
       );
     })
     );
+    // Aba ativa visível na barra (rola só a barra; scrollIntoView rolaria a ilha inteira).
+    const active = tabsEl.querySelector<HTMLElement>('.tab.active');
+    if (active) {
+      const left = active.offsetLeft - tabsEl.offsetLeft;
+      if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
+      else if (left + active.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth) {
+        tabsEl.scrollLeft = left + active.offsetWidth - tabsEl.clientWidth;
+      }
+    }
   }
 
   const b = extra.battery;
-  const topKey = JSON.stringify([extra.privacy, focusOn(), app.state.pinned, b && [b.level, b.charging]]);
+  const sessionDots = settings().modules.claude ? app.claude.filter((s) => s.status !== 'idle').slice(0, 4) : [];
+  const topKey = JSON.stringify([
+    extra.privacy,
+    focusOn(),
+    app.state.pinned,
+    b && [b.level, b.charging],
+    sessionDots.map((s) => `${s.id}:${s.status}`),
+    playing(),
+    timerActive(),
+  ]);
   if (topKey !== lastTopKey) {
     lastTopKey = topKey;
+    // Esquerda: data em fonte mono (como "SEG 24 NOV") e a bateria.
+    replace(topLeftEl, h('span', { class: 'top-date js-topdate', text: fmt.topDate() }), batteryBadge());
+    // Centro: pontinhos do que está vivo agora (agentes, música, timer, microfone/câmera).
+    replace(
+      topDotsEl,
+      ...sessionDots.map((s) => {
+        const dot = h('span', { class: `top-dot status-${s.status}`, title: `${s.project} · ${CLAUDE_LABEL[s.status]}` });
+        dot.style.setProperty('--dot', sessionColor(s.id));
+        return dot;
+      }),
+      playing() && h('span', { class: 'top-dot music', title: 'Tocando' }),
+      timerActive() && h('span', { class: 'top-dot timer', title: 'Timer rodando' }),
+      extra.privacy.microphone.length > 0 &&
+        h('span', { class: 'pv-dot mic', title: `Microfone em uso: ${extra.privacy.microphone.join(', ')}` }),
+      extra.privacy.camera.length > 0 &&
+        h('span', { class: 'pv-dot cam', title: `Câmera em uso: ${extra.privacy.camera.join(', ')}` })
+    );
     replace(
     topRightEl,
-    extra.privacy.microphone.length > 0 &&
-      h('span', { class: 'pv-dot mic', title: `Microfone em uso: ${extra.privacy.microphone.join(', ')}` }),
-    extra.privacy.camera.length > 0 &&
-      h('span', { class: 'pv-dot cam', title: `Câmera em uso: ${extra.privacy.camera.join(', ')}` }),
     h(
       'button',
       {
@@ -637,14 +708,15 @@ function renderExpanded(): void {
       },
       icon('pin')
     ),
-    batteryBadge(),
-    h('span', { class: 'js-time', text: fmt.clockTime() })
+    h('span', { class: 'top-time js-time', text: fmt.clockTime() })
     );
   }
 
   // Não recria o painel enquanto você digita (perderia o cursor e a seleção).
   // Notas: a própria chave da aba ignora o texto que está sendo digitado.
-  if (app.keyboard && ['claude', 'settings', 'timer', 'calendar', 'github'].includes(tab)) return;
+  // (A barra rápida abrindo/fechando sempre redesenha: ela pede o teclado ao abrir.)
+  const quickChanged = !lastPanelKey.startsWith(`${app.quick}|`);
+  if (app.keyboard && !quickChanged && ['claude', 'settings', 'timer', 'calendar', 'github'].includes(tab)) return;
   const key = `${app.quick}|${panelKey(tab)}`;
   if (key === lastPanelKey) return;
   const sameTab = lastPanelKey.startsWith(`${app.quick}|${tab}|`);
@@ -655,7 +727,13 @@ function renderExpanded(): void {
   replace(panelEl, app.quick ? quickBar() : buildPanel(tab));
   const next = panelEl.querySelector<HTMLElement>('.scroll, .cb-grid, .settings');
   if (next && scrollTop) next.scrollTop = scrollTop;
-  if (sameTab) panelEl.firstElementChild?.getAnimations().forEach((a) => a.finish());
+  // Mesma aba redesenhada: sem animação de entrada de novo (as infinitas continuam).
+  if (sameTab) {
+    panelEl
+      .getAnimations({ subtree: true })
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      .forEach((a) => a.finish());
+  }
   tickProgress();
   if (tab === 'media') {
     paintVolume();
@@ -665,6 +743,10 @@ function renderExpanded(): void {
 
 function panelKey(tab: Tab): string {
   switch (tab) {
+    case 'home': {
+      const s = homeSession();
+      return `home|${app.track?.key}|${app.track?.status}|${thumbFor(app.track) ? 1 : 0}|${s && `${s.id}:${s.status}:${s.activity}:${s.startedAt}`}|${timerActive()}|${timerDone()}|${timerPaused()}|${app.claude.length}`;
+    }
     case 'media':
       return `media|${app.track?.key}|${app.track?.status}|${thumbFor(app.track) ? 1 : 0}|${JSON.stringify(
         app.spotifyExtras
@@ -698,6 +780,8 @@ function panelKey(tab: Tab): string {
 
 function buildPanel(tab: Tab): HTMLElement {
   switch (tab) {
+    case 'home':
+      return homePanel();
     case 'media':
       return mediaPanel();
     case 'notifications':
@@ -726,6 +810,10 @@ function buildPanel(tab: Tab): HTMLElement {
 }
 
 function selectTab(tab: Tab): void {
+  if (app.quick) {
+    app.quick = false;
+    releaseKeyboard();
+  }
   app.tab = tab;
   app.tabChosen = true;
   if (tab === 'notifications') app.unseen = 0;
@@ -754,7 +842,7 @@ function setupTabScroll(): void {
     (event) => {
       if (!app.state.expanded || !settings().tabScroll || app.keyboard) return;
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const overTabs = (event.target as HTMLElement).closest('.topbar') !== null;
+      const overTabs = (event.target as HTMLElement).closest('.dock, .topbar') !== null;
       if (!horizontal && !overTabs) return;
       event.preventDefault();
 
@@ -767,6 +855,28 @@ function setupTabScroll(): void {
     },
     { passive: false }
   );
+}
+
+/** Botões nas pontas da barra de abas: "+" abre a barra rápida; a seta vai para a próxima aba. */
+function setupDock(): void {
+  const plus = document.getElementById('dock-plus') as HTMLButtonElement;
+  const next = document.getElementById('dock-next') as HTMLButtonElement;
+  plus.append(icon('plus'));
+  next.append(icon('forward'));
+  plus.addEventListener('click', () => {
+    app.quick = !app.quick;
+    app.quickText = '';
+    if (app.quick) requestKeyboard();
+    else releaseKeyboard();
+    render();
+  });
+  next.addEventListener('click', () => {
+    if (app.quick) {
+      app.quick = false;
+      releaseKeyboard();
+    }
+    stepTab(1);
+  });
 }
 
 function empty(name: IconName, title: string, ...detail: Child[]): HTMLElement {
@@ -782,6 +892,120 @@ function head(title: string, count: number, action?: { label: string; run: () =>
       count > 0 &&
       h('button', { class: 'link-btn', text: action.label, attrs: { type: 'button' }, on: { click: action.run } })
   );
+}
+
+// ------------------------------------------------------------------ Início
+// Três cards lado a lado: Claude, música (ou relógio) e foco. Clique no card abre a aba.
+
+/** Olhos brilhantes (o "rosto" da ilha, como nas fotos de referência). */
+function eyes(className = ''): HTMLElement {
+  return h('div', { class: `eyes ${className}`.trim(), attrs: { 'aria-hidden': 'true' } }, h('i'), h('i'));
+}
+
+/** A sessão do Claude que mais importa agora: quem precisa de você, depois quem trabalha. */
+function homeSession(): ClaudeSession | null {
+  if (!settings().modules.claude) return null;
+  const rank: Record<ClaudeStatus, number> = { waiting: 0, working: 1, done: 2, idle: 3 };
+  return [...app.claude].sort((a, b) => rank[a.status] - rank[b.status] || b.updatedAt - a.updatedAt)[0] ?? null;
+}
+
+function homeCard(className: string, tab: Tab, ...children: Child[]): HTMLElement {
+  return h(
+    'div',
+    {
+      class: `hc ${className}`,
+      attrs: { role: 'button', tabindex: '0' },
+      on: {
+        click: (event) => {
+          if (!(event.target as HTMLElement).closest('button')) selectTab(tab);
+        },
+        keydown: (event) => {
+          if (event.key === 'Enter' && event.target === event.currentTarget) selectTab(tab);
+        },
+      },
+    },
+    ...children
+  );
+}
+
+function roundButton(name: IconName, label: string, run: () => void): HTMLElement {
+  return h('button', { class: 'hc-play', title: label, attrs: { type: 'button', 'aria-label': label }, on: { click: run } }, icon(name));
+}
+
+function homePanel(): HTMLElement {
+  const session = homeSession();
+  const live = session && (session.status === 'working' || session.status === 'waiting');
+  const claude = homeCard(
+    `hc-claude${session ? ` status-${session.status}` : ' off'}`,
+    'claude',
+    h('div', { class: 'hc-label', text: 'Claude' }),
+    eyes(session?.status === 'working' ? 'busy' : session?.status === 'waiting' ? 'alert' : ''),
+    h('div', { class: 'hc-foot' }, h('div', { class: 'hc-info' },
+      live
+        ? h('div', { class: 'hc-big', text: fmt.stopwatch(session.startedAt), attrs: { 'data-watch': String(session.startedAt) } })
+        : h('div', { class: 'hc-big', text: String(app.claude.length) }),
+      h('div', {
+        class: 'hc-sub',
+        text: session ? (live ? session.activity || CLAUDE_LABEL[session.status] : `${session.project} · ${CLAUDE_LABEL[session.status]}`) : 'Nenhum agente',
+        title: session?.activity,
+      })
+    ))
+  );
+
+  const track = hasMedia() ? app.track : null;
+  const center = track
+    ? homeCard(
+        'hc-media',
+        'media',
+        art('hc-art'),
+        h('div', { class: 'hc-shade' }),
+        h('div', { class: 'hc-label', text: track.source || 'Música' }),
+        h(
+          'div',
+          { class: 'hc-foot' },
+          h('div', { class: 'hc-info' },
+            h('div', { class: 'hc-title', text: track.title, title: track.title }),
+            h('div', { class: 'hc-sub', text: track.artist, title: track.artist })
+          ),
+          roundButton(playing() ? 'pause' : 'play', playing() ? 'Pausar' : 'Tocar', () => api.mediaCommand('toggle'))
+        )
+      )
+    : homeCard(
+        'hc-clock',
+        'clock',
+        h('div', { class: 'hc-label js-longdate', text: fmt.longDate() }),
+        h('div', { class: 'hc-foot' },
+          h('div', { class: 'hc-info' },
+            h('div', { class: 'hc-title hc-time js-time', text: fmt.clockTime() }),
+            h('div', { class: 'hc-sub js-greeting', text: clockGreeting(messageContext()) })
+          )
+        )
+      );
+
+  const active = timerActive();
+  const state = timerDone() ? 'Acabou!' : !active ? 'Pronto' : timerPaused() ? 'Pausado' : 'Rodando';
+  const focus = homeCard(
+    `hc-focus${active ? ' on' : ''}${timerDone() ? ' done' : ''}`,
+    'timer',
+    h('div', { class: 'hc-label', text: 'Foco' }),
+    h(
+      'div',
+      { class: 'hc-foot' },
+      h('div', { class: 'hc-info' },
+        h('div', { class: `hc-big${active || timerDone() ? ' js-timer' : ''}`, text: formatTimer(active || timerDone() ? timerLeft() : timerPick() * 60_000) }),
+        h('div', { class: 'hc-sub', text: state })
+      ),
+      timerDone()
+        ? roundButton('check', 'Ok', resetTimer)
+        : !active
+          ? roundButton('play', `Iniciar ${timerPick()} min`, () => startTimerMinutes(timerPick()))
+          : timerPaused()
+            ? roundButton('play', 'Continuar', resumeTimer)
+            : roundButton('pause', 'Pausar', pauseTimer)
+    )
+  );
+
+  return h('div', { class: 'home' }, claude, center, focus);
 }
 
 // Música
@@ -1156,6 +1380,95 @@ function claudeCard(session: ClaudeSession): HTMLElement {
   return card;
 }
 
+// Etapas do pedido atual (Ler → Editar → Rodar → Pronto), deduzidas da atividade. Guarda a
+// mais avançada já vista para a barra não voltar quando o agente lê outro arquivo.
+const STEPS = ['Ler', 'Editar', 'Rodar', 'Pronto'];
+const stepMemory = new Map<string, { prompt: string; max: number }>();
+
+function claudeStep(session: ClaudeSession): number {
+  const a = session.activity;
+  const now =
+    session.status === 'done' || session.status === 'idle'
+      ? 3
+      : /^(Editando|Criando)/.test(a)
+        ? 1
+        : /^\$ /.test(a)
+          ? 2
+          : 0;
+  const memory = stepMemory.get(session.id);
+  const max = memory && memory.prompt === session.prompt ? Math.max(memory.max, now) : now;
+  stepMemory.set(session.id, { prompt: session.prompt, max: session.status === 'working' ? Math.min(max, 2) : max });
+  return session.status === 'working' ? Math.min(max, 2) : max;
+}
+
+/** Uma sessão só: visão grande, com olhos, cronômetro, atividade e etapas. */
+function claudeHero(session: ClaudeSession): HTMLElement {
+  const color = sessionColor(session.id);
+  const pending = session.pending;
+  const step = claudeStep(session);
+  const open = () => api.openClaudeReader(session.id);
+  const live = session.status === 'working' || session.status === 'waiting';
+  const hero = h(
+    'div',
+    { class: `ch status-${session.status}` },
+    h(
+      'div',
+      { class: 'ch-side' },
+      eyes(`ch-eyes${session.status === 'working' ? ' busy' : session.status === 'waiting' ? ' alert' : ''}`),
+      h('div', { class: 'ch-watch', text: fmt.stopwatch(session.startedAt), attrs: live ? { 'data-watch': String(session.startedAt) } : {} }),
+      h('div', { class: 'ch-status' }, h('i'), CLAUDE_LABEL[session.status])
+    ),
+    h(
+      'div',
+      { class: 'ch-main' },
+      h('div', { class: 'ch-title', text: session.prompt || session.project, title: session.prompt }),
+      h(
+        'div',
+        {
+          class: 'ch-term',
+          title: 'Clique para abrir a conversa ao lado',
+          attrs: { role: 'button', tabindex: '0' },
+          on: { click: (event) => { if (!(event.target as HTMLElement).closest('button')) open(); } },
+        },
+        h(
+          'div',
+          { class: 'ch-term-head' },
+          h('span', { text: session.project, title: session.cwd }),
+          h('span', { class: 'ch-term-time', text: fmt.elapsed(session.startedAt), attrs: { 'data-since': String(session.startedAt) } })
+        ),
+        h('div', { class: `ch-line${session.activity.startsWith('$ ') ? ' cmd' : ''}`, text: session.activity }),
+        session.lastMessage && h('div', { class: 'ch-msg', text: session.lastMessage })
+      ),
+      pending?.kind === 'permission'
+        ? h(
+            'div',
+            { class: 'c-actions' },
+            actionButton('Permitir', 'primary', () => api.respondClaude(session.id, { action: 'allow' })),
+            actionButton('Negar', 'danger', () => api.respondClaude(session.id, { action: 'deny' })),
+            actionButton('Ver detalhes', 'ghost', open),
+            countdown(pending.expiresAt)
+          )
+        : pending?.kind === 'reply'
+          ? h(
+              'div',
+              { class: 'c-actions' },
+              actionButton('Responder', 'primary', open),
+              actionButton('Dispensar', 'ghost', () => api.respondClaude(session.id, { action: 'skip' })),
+              countdown(pending.expiresAt)
+            )
+          : h(
+              'div',
+              { class: 'ch-steps' },
+              ...STEPS.map((label, i) =>
+                h('div', { class: `ch-step${i < step || (i === step && i === 3) ? ' done' : i === step ? ' now' : ''}` }, h('i'), h('span', { text: label }))
+              )
+            )
+    )
+  );
+  hero.style.setProperty('--m-color', color);
+  return hero;
+}
+
 function openClaudeForm(): void {
   app.claudeForm = true;
   app.claudeError = '';
@@ -1263,6 +1576,21 @@ function claudePanel(): HTMLElement {
     );
   }
   const waiting = app.claude.filter((s) => s.pending || s.status === 'waiting').length;
+  if (app.claude.length === 1 && app.claudeHooks) {
+    return h(
+      'div',
+      { class: 'list-panel' },
+      claudeHero(app.claude[0]),
+      h(
+        'div',
+        { class: 'ch-links' },
+        app.claude[0].status !== 'working' &&
+          !app.claude[0].pending &&
+          h('button', { class: 'link-btn', text: 'Remover', attrs: { type: 'button' }, on: { click: () => api.dismissClaude(app.claude[0].id) } }),
+        h('button', { class: 'link-btn', text: '+ Nova sessão', attrs: { type: 'button' }, on: { click: openClaudeForm } })
+      )
+    );
+  }
   return h(
     'div',
     { class: 'list-panel' },
@@ -1991,6 +2319,11 @@ function tickClock(): void {
     });
   set('.js-time', fmt.clockTime(now));
   set('.js-date', fmt.shortDate(now));
+  set('.js-topdate', fmt.topDate(now));
+  document.querySelectorAll<HTMLElement>('[data-watch]').forEach((el) => {
+    const text = fmt.stopwatch(Number(el.dataset.watch), now.getTime());
+    if (el.textContent !== text) el.textContent = text;
+  });
   set('.js-seconds', fmt.seconds(now));
   set('.js-longdate', fmt.longDate(now));
   if (document.querySelector('.js-greeting')) {
@@ -2042,11 +2375,13 @@ function onExpand(): void {
   } else if (timerDone()) {
     app.tab = 'timer';
   } else if (app.peek) {
+    // Abriu em cima de um aviso que estava aparecendo: vai para ele.
     app.tab = app.peek.kind === 'notification' ? 'notifications' : 'claude';
-  } else if (claudeWith('waiting').length || (settings().modules.claude && app.claude.some((s) => s.pending))) {
+  } else if (claudeWith('waiting').some((s) => s.pending)) {
+    // Só pula para o Claude quando um agente está de fato esperando sua resposta pela ilha.
     app.tab = 'claude';
-  } else if (!app.tabChosen) {
-    app.tab = hasMedia() ? 'media' : 'clock';
+  } else {
+    app.tab = 'home';
   }
   clearPeek();
   if (currentTab() === 'notifications') app.unseen = 0;
@@ -2279,6 +2614,7 @@ async function start(): Promise<void> {
 
   setupDragAndDrop();
   setupTabScroll();
+  setupDock();
   void updateAccent();
   render();
 

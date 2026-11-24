@@ -250,14 +250,13 @@ export function devicesPanel(): HTMLElement {
     'div',
     { class: 'list-panel' },
     h('div', { class: 'head' }, h('h3', { text: 'Bateria e dispositivos' })),
-    h('div', { class: 'scroll' }, ...privacyRows, pc, ...connected.map(deviceRow), ...others.map(deviceRow))
+    h('div', { class: 'scroll dv-grid' }, ...privacyRows, pc, ...connected.map(deviceRow), ...others.map(deviceRow))
   );
 }
 
 // ------------------------------------------------------------------ Timer
 
 const timer = { duration: 0, endsAt: null as number | null, pausedLeft: null as number | null, done: false };
-const PRESETS = [1, 3, 5, 10, 15, 25, 45, 60];
 
 export const timerActive = (): boolean => timer.endsAt !== null || timer.pausedLeft !== null;
 export const timerDone = (): boolean => timer.done;
@@ -290,14 +289,18 @@ function startTimer(minutes: number): void {
   ctx.render();
 }
 
-function pauseTimer(): void {
+/** Minutos escolhidos na régua do timer (antes de iniciar). */
+let pickMinutes = 25;
+export const timerPick = (): number => pickMinutes;
+
+export function pauseTimer(): void {
   if (timer.endsAt === null) return;
   timer.pausedLeft = timerLeft();
   timer.endsAt = null;
   ctx.render();
 }
 
-function resumeTimer(): void {
+export function resumeTimer(): void {
   if (timer.pausedLeft === null) return;
   timer.endsAt = Date.now() + timer.pausedLeft;
   timer.pausedLeft = null;
@@ -364,6 +367,7 @@ export function tickExtras(now = Date.now()): void {
   });
   const percent = timer.duration ? (timerLeft(now) / timer.duration) * 100 : 0;
   document.querySelectorAll<HTMLElement>('.js-timer-bar').forEach((el) => (el.style.width = `${percent}%`));
+  paintRuler(now);
   document.querySelectorAll<HTMLElement>('[data-starts]').forEach((el) => {
     el.textContent = startsIn(Number(el.dataset.starts), now);
   });
@@ -371,64 +375,111 @@ export function tickExtras(now = Date.now()): void {
   checkCalendar(now);
 }
 
-let customMinutes = '';
+// Régua de 0 a 60 minutos: arraste ou clique para escolher o tempo (rodinha ajusta de 1 em 1).
+// Com o timer rodando, o marcador mostra quanto falta.
+
+const RULER_MAX = 60;
+const endFmt = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+/** "Termina às 10:17" (ou o estado, se pausado/acabou). */
+function timerEndText(now = Date.now()): string {
+  if (timer.done) return 'Tempo esgotado';
+  if (timer.pausedLeft !== null) return 'Pausado';
+  const end = timer.endsAt ?? now + pickMinutes * 60_000;
+  return `Termina às ${endFmt.format(end)}`;
+}
+
+function paintRuler(now = Date.now()): void {
+  const minutes = timerActive() ? timerLeft(now) / 60_000 : timer.done ? 0 : pickMinutes;
+  const pos = Math.min(1, Math.max(0, minutes / RULER_MAX)).toFixed(4);
+  document.querySelectorAll<HTMLElement>('.js-ruler').forEach((el) => {
+    if (el.style.getPropertyValue('--pos') !== pos) el.style.setProperty('--pos', pos);
+  });
+  const end = timerEndText(now);
+  document.querySelectorAll('.js-timer-end').forEach((el) => {
+    if (el.textContent !== end) el.textContent = end;
+  });
+}
+
+function setPick(minutes: number): void {
+  pickMinutes = Math.min(RULER_MAX, Math.max(1, Math.round(minutes)));
+  const text = formatTimer(pickMinutes * 60_000);
+  document.querySelectorAll('.js-timer-pick').forEach((el) => (el.textContent = text));
+  paintRuler();
+}
+
+function ruler(interactive: boolean): HTMLElement {
+  const ticks = h('div', { class: 'tm-ticks' });
+  for (let m = 0; m <= RULER_MAX; m++) {
+    ticks.append(h('i', { class: m % 10 === 0 ? 'major' : m % 5 === 0 ? 'mid' : '' }));
+  }
+  const labels = h('div', { class: 'tm-nums' }, ...[0, 10, 20, 30, 40, 50, 60].map((m) => h('span', { text: String(m) })));
+  const pickAt = (event: PointerEvent) => {
+    const rect = ticks.getBoundingClientRect();
+    setPick(((event.clientX - rect.left) / rect.width) * RULER_MAX);
+  };
+  const el = h(
+    'div',
+    {
+      class: `tm-ruler js-ruler${interactive ? ' interactive' : ''}`,
+      on: interactive
+        ? {
+            pointerdown: (event) => {
+              el.setPointerCapture(event.pointerId);
+              pickAt(event);
+            },
+            pointermove: (event) => {
+              if (el.hasPointerCapture(event.pointerId)) pickAt(event);
+            },
+            wheel: (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setPick(pickMinutes - Math.sign(event.deltaY || event.deltaX));
+            },
+          }
+        : {},
+    },
+    ticks,
+    h('div', { class: 'tm-marker' }),
+    labels
+  );
+  return el;
+}
 
 export function timerPanel(): HTMLElement {
   const active = timerActive();
+  const running = active || timer.done;
   const controls = timer.done
-    ? [
-        ctx.actionButton('Ok', 'primary', resetTimer),
-        ctx.actionButton('Repetir', 'ghost', () => startTimer(timer.duration / 60_000)),
-      ]
+    ? [ctx.actionButton('Repetir', 'ghost', () => startTimer(timer.duration / 60_000)), ctx.actionButton('Ok', 'primary', resetTimer)]
     : active
       ? [
-          timerPaused()
-            ? ctx.actionButton('Continuar', 'primary', resumeTimer)
-            : ctx.actionButton('Pausar', 'primary', pauseTimer),
           ctx.actionButton('+1 min', 'ghost', addMinute),
-          ctx.actionButton('Cancelar', 'danger', resetTimer),
+          ctx.actionButton('Cancelar', 'ghost', resetTimer),
+          timerPaused() ? ctx.actionButton('Continuar', 'primary', resumeTimer) : ctx.actionButton('Pausar', 'primary', pauseTimer),
         ]
-      : [];
+      : [ctx.actionButton('Iniciar', 'primary', () => startTimer(pickMinutes))];
 
-  const start = () => {
-    const minutes = Number(customMinutes.replace(',', '.'));
-    if (!minutes) return;
-    customMinutes = '';
-    ctx.releaseKeyboard();
-    startTimer(minutes);
-  };
-
-  return h(
+  const panel = h(
     'div',
-    { class: `tm${timer.done ? ' done' : ''}` },
-    h('div', { class: `tm-time${active || timer.done ? ' js-timer' : ''}`, text: active || timer.done ? formatTimer(timerLeft()) : '0:00' }),
-    (active || timer.done) && h('div', { class: 'tm-bar' }, h('div', { class: 'tm-fill js-timer-bar' })),
-    controls.length
-      ? h('div', { class: 'tm-controls' }, ...controls)
-      : h(
-          'div',
-          { class: 'tm-setup' },
-          h(
-            'div',
-            { class: 'tm-presets' },
-            ...PRESETS.map((m) =>
-              h('button', { class: 'chip', text: m === 60 ? '1 h' : `${m} min`, attrs: { type: 'button' }, on: { click: () => startTimer(m) } })
-            )
-          ),
-          h(
-            'div',
-            { class: 'c-reply tm-custom' },
-            ctx.textField({
-              placeholder: 'Outro tempo (minutos)',
-              label: 'Minutos do timer',
-              value: customMinutes,
-              onInput: (value) => (customMinutes = value),
-              onSubmit: start,
-            }),
-            ctx.actionButton('Iniciar', 'primary', start)
-          )
-        )
+    { class: `tm${timer.done ? ' done' : ''}${active ? ' on' : ''}` },
+    h(
+      'div',
+      { class: 'tm-top' },
+      h(
+        'div',
+        { class: 'tm-head' },
+        h('div', {
+          class: `tm-time ${running ? 'js-timer' : 'js-timer-pick'}`,
+          text: formatTimer(running ? timerLeft() : pickMinutes * 60_000),
+        }),
+        h('div', { class: 'tm-end js-timer-end', text: timerEndText() })
+      ),
+      h('div', { class: 'tm-controls' }, ...controls)
+    ),
+    ruler(!running)
   );
+  requestAnimationFrame(() => paintRuler());
+  return panel;
 }
 
 // ------------------------------------------------------------------ Calendário

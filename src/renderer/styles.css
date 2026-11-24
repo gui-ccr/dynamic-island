@@ -34,7 +34,7 @@
 
   --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
+  --mono: 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
 
   font-family: var(--font-text);
   -webkit-font-smoothing: antialiased;
@@ -95,7 +95,7 @@ button {
 }
 
 #island.expanded {
-  --r: 30px;
+  --r: 34px;
 }
 
 /* Tela cheia: some até o mouse chegar ao topo. */
@@ -219,7 +219,6 @@ button {
   top: 0;
   transition:
     opacity 0.28s ease,
-    filter 0.35s ease,
     transform 0.5s var(--spring-soft);
 }
 
@@ -233,7 +232,6 @@ button {
   height: var(--ex-h);
   margin-left: calc(var(--ex-w) / -2);
   opacity: 0;
-  filter: blur(8px);
   transform: scale(0.96);
   transform-origin: top center;
   pointer-events: none;
@@ -241,13 +239,12 @@ button {
 
 #island.expanded .layer-compact {
   opacity: 0;
-  filter: blur(6px);
+  transform: scale(1.02);
   pointer-events: none;
 }
 
 #island.expanded .layer-expanded {
   opacity: 1;
-  filter: none;
   transform: none;
   pointer-events: auto;
   transition-delay: 0.06s;
@@ -396,61 +393,210 @@ button {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 8px 16px 16px;
+  padding: 6px 16px 10px;
   box-sizing: border-box;
 }
 
+/* Topo: data em mono à esquerda, pontinhos de status no meio, hora à direita. */
 .topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: 30px;
+  flex: none;
+  padding: 0 4px;
+}
+
+.top-left {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 32px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.top-date {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--fg2);
+  white-space: nowrap;
+}
+
+.top-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 8px;
+}
+
+.top-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot, #ff9f0a);
+  box-shadow: 0 0 8px var(--dot, #ff9f0a);
+}
+
+.top-dot.status-working {
+  animation: dot-breathe 1.6s ease-in-out infinite;
+}
+
+.top-dot.status-waiting {
+  --dot: #ff9f0a;
+  animation: pulse 0.9s ease-in-out infinite;
+}
+
+.top-dot.status-done {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+.top-dot.music {
+  --dot: var(--accent);
+}
+
+.top-dot.timer {
+  --dot: #a98bff;
+}
+
+@keyframes dot-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.top-time {
+  margin-left: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barra de abas embaixo: "+" e seta nas pontas, ícones no meio e a aba ativa como pílula com nome. */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
   flex: none;
+  margin-top: 8px;
+}
+
+.dock-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg2);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.2s var(--spring-soft);
+}
+
+.dock-btn:hover {
+  background: var(--fill-2);
+  color: var(--fg);
+}
+
+.dock-btn:active {
+  transform: scale(0.9);
+}
+
+.dock-btn .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .tabs {
   display: flex;
-  gap: 1px;
+  align-items: center;
+  justify-content: safe center;
+  gap: 2px;
+  flex: 1;
   min-width: 0;
-  padding: 3px;
-  border-radius: 11px;
-  background: var(--fill);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  box-sizing: border-box;
   border: 0;
-  border-radius: 8px;
+  border-radius: 15px;
   background: transparent;
   color: var(--fg3);
   cursor: pointer;
   transition:
-    background 0.2s ease,
-    color 0.2s ease;
+    background 0.25s ease,
+    color 0.2s ease,
+    padding 0.35s var(--spring-soft);
 }
 
 .tab:hover {
-  color: var(--fg2);
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .tab.active {
-  background: var(--fill-3);
+  padding: 0 13px 0 11px;
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 10px rgba(0, 0, 0, 0.2);
   color: var(--fg);
 }
 
 .tab .icon {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.tab-label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: fade-in 0.3s ease;
 }
 
 .badge {
   position: absolute;
   top: 1px;
-  right: 2px;
+  right: 1px;
   min-width: 13px;
   height: 13px;
   padding: 0 3px;
@@ -462,18 +608,6 @@ button {
   font-weight: 700;
   line-height: 13px;
   text-align: center;
-}
-
-.top-right {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  margin-left: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg2);
-  font-variant-numeric: tabular-nums;
 }
 
 .icon-btn {
@@ -509,7 +643,7 @@ button {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .panel > * {
@@ -1827,78 +1961,129 @@ button {
   transform: scale(0.94);
 }
 
-/* ------------------------------------------------------------------ Timer */
+/* ------------------------------------------------------------------ Timer (foco)
+   Números grandes em mono, "Termina às", pílula branca e régua de 0 a 60 min. */
 
 .tm {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: space-between;
   height: 100%;
+  padding: 2px 4px 0;
+  box-sizing: border-box;
+}
+
+.tm-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .tm-time {
-  font-family: var(--font-display);
-  font-size: 64px;
-  font-weight: 300;
-  line-height: 1;
-  letter-spacing: -1px;
+  font-family: var(--mono);
+  font-size: 68px;
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: var(--fg3);
-}
-
-.tm-time.js-timer {
-  color: #ff9f0a;
+  color: var(--fg);
 }
 
 .tm.done .tm-time {
+  color: #ffb340;
   animation: pulse 0.9s ease-in-out infinite;
 }
 
-.tm-bar {
-  width: 70%;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: rgba(255, 159, 10, 0.18);
-}
-
-.tm-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: #ff9f0a;
-  transition: width 1s linear;
+.tm-end {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--fg2);
 }
 
 .tm-controls {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .tm-controls .btn {
-  padding: 7px 16px;
+  padding: 9px 18px;
+  border-radius: 13px;
   font-size: 13px;
 }
 
-.tm-setup {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
+.tm-controls .btn.primary {
+  min-width: 92px;
+  padding: 11px 22px;
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
-.tm-presets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
+.tm-ruler {
+  --pos: 0.4167;
+  position: relative;
+  padding-top: 4px;
+  touch-action: none;
 }
 
-.tm-custom {
-  width: 320px;
-  flex: none;
+.tm-ruler.interactive {
+  cursor: ew-resize;
+}
+
+.tm-ticks {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 26px;
+}
+
+.tm-ticks i {
+  display: block;
+  width: 1.5px;
+  height: 9px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.tm-ticks i.mid {
+  height: 14px;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.tm-ticks i.major {
+  height: 20px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* Marcador: o tempo escolhido (ou o que falta, com o timer rodando). */
+.tm-marker {
+  position: absolute;
+  top: 0;
+  left: calc(var(--pos) * (100% - 1.5px));
+  width: 3px;
+  height: 30px;
+  margin-left: -0.75px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+  transition: left 0.25s var(--spring-soft);
+}
+
+.tm.on .tm-marker {
+  transition: left 1s linear;
+}
+
+.tm-nums {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px -3px 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg3);
 }
 
 /* ------------------------------------------------------------------ Bateria e dispositivos */
@@ -3089,7 +3274,6 @@ button {
 @keyframes fade-in {
   from {
     opacity: 0;
-    filter: blur(4px);
   }
 }
 
@@ -3120,6 +3304,1179 @@ button {
   100% {
     box-shadow: 0 0 0 8px rgba(255, 159, 10, 0);
   }
+}
+
+/* ================================================================== Estilo vidro
+   Ilha aberta como uma placa de vidro escuro: brilho na cor da aba vindo de baixo,
+   reflexo no topo, borda clara fina. Rótulos em mono maiúsculo, títulos em negrito. */
+
+@property --glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #6b6560;
+}
+
+#island {
+  transition:
+    width 0.62s var(--spring),
+    height 0.62s var(--spring),
+    opacity 0.3s ease,
+    --ear-color 0.45s ease,
+    --glow 0.7s ease;
+}
+
+.glass {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  background:
+    radial-gradient(120% 90% at 50% 130%, color-mix(in srgb, var(--glow) 75%, transparent) 0%, color-mix(in srgb, var(--glow) 24%, transparent) 48%, transparent 78%),
+    radial-gradient(60% 70% at 0% 100%, color-mix(in srgb, var(--glow) 22%, transparent), transparent 70%),
+    radial-gradient(70% 60% at 100% 0%, rgba(255, 255, 255, 0.045), transparent 70%),
+    linear-gradient(180deg, #0b0a09 0%, #141210 38%, #1b1815 100%);
+}
+
+/* Borda de vidro: linha clara fina e reflexo na base. */
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 var(--r) var(--r);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12);
+}
+
+#island.expanded .glass {
+  opacity: 1;
+}
+
+#island.expanded[data-skin='none'] {
+  --ear-color: #0b0a09;
+}
+
+/* Rótulos de seção no estilo mono. */
+.head h3 {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+
+.head .count {
+  color: var(--fg3);
+}
+
+.c-time {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+/* ------------------------------------------------------------------ Olhos */
+
+.eyes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--eg, 10px);
+}
+
+.eyes i {
+  display: block;
+  width: var(--ew, 7px);
+  height: var(--eh, 13px);
+  border-radius: 99px;
+  background: var(--eye, #fff);
+  box-shadow:
+    0 0 6px var(--eye-glow, rgba(255, 255, 255, 0.85)),
+    0 0 18px var(--eye-glow, rgba(255, 255, 255, 0.35));
+  transform-origin: center;
+  animation: blink 5.5s ease-in-out infinite;
+}
+
+.eyes i + i {
+  animation-delay: 0.04s;
+}
+
+.eyes.busy {
+  animation: look 3.4s ease-in-out infinite;
+}
+
+.eyes.alert {
+  --eye: #ffd08a;
+  --eye-glow: rgba(255, 159, 10, 0.9);
+}
+
+.eyes.alert i {
+  animation-duration: 1.8s;
+}
+
+@keyframes blink {
+  0%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  94% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes look {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(-3px);
+  }
+  65% {
+    transform: translateX(3px);
+  }
+}
+
+/* Ilha fechada sem nada acontecendo: só os olhos. */
+.c-idle {
+  justify-content: center;
+}
+
+.c-eyes {
+  --ew: 6px;
+  --eh: 11px;
+  --eg: 10px;
+}
+
+/* ------------------------------------------------------------------ Início */
+
+.home {
+  display: grid;
+  grid-template-columns: 1fr 1.9fr 1fr;
+  gap: 8px;
+  height: 100%;
+}
+
+.hc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 12px 14px 13px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 24px;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 10px 26px rgba(0, 0, 0, 0.28);
+  transition:
+    transform 0.3s var(--spring-soft),
+    box-shadow 0.2s ease;
+}
+
+.hc:hover {
+  transform: translateY(-2px);
+}
+
+.hc:active {
+  transform: scale(0.98);
+}
+
+.hc-label {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.hc-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hc-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.hc-big {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hc-sub {
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.hc-title {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hc-play {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #000;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s var(--spring-soft);
+}
+
+.hc-play:hover {
+  transform: scale(1.07);
+}
+
+.hc-play:active {
+  transform: scale(0.92);
+}
+
+.hc-play .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.hc-focus .hc-play {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 1px;
+}
+
+.hc-focus .hc-play .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Claude: laranja queimado, com os olhos no meio. */
+.hc-claude {
+  background: linear-gradient(165deg, #4a2414 0%, #8a4122 50%, #cf6c38 100%);
+}
+
+.hc-claude.status-waiting {
+  background: linear-gradient(165deg, #4d320b 0%, #9a5f16 50%, #e0932e 100%);
+}
+
+.hc-claude.off,
+.hc-claude.status-done,
+.hc-claude.status-idle {
+  background: linear-gradient(165deg, #241f1c 0%, #3a2f28 60%, #4a3a30 100%);
+}
+
+.hc-claude .eyes {
+  --ew: 10px;
+  --eh: 19px;
+  --eg: 11px;
+  --eye: #ffe3cf;
+  --eye-glow: rgba(255, 196, 150, 0.8);
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+}
+
+.hc-claude.off .eyes i,
+.hc-claude.status-idle .eyes i {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+/* Música: a capa ocupa o card inteiro. */
+.hc-media {
+  background: #111;
+}
+
+.hc-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hc-art.placeholder {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(165deg, #1d2a44, #2b3f66);
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.hc-art.placeholder .icon {
+  width: 44px;
+  height: 44px;
+}
+
+.hc-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0) 32%, rgba(0, 0, 0, 0.1) 55%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.hc-clock {
+  background: linear-gradient(165deg, #1f1c1a 0%, #352e28 100%);
+}
+
+.hc-time {
+  font-family: var(--mono);
+  font-size: 42px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+/* Foco: roxo. */
+.hc-focus {
+  background: linear-gradient(165deg, #1f1747 0%, #372781 55%, #5d43c4 100%);
+}
+
+.hc-focus.done {
+  background: linear-gradient(165deg, #4d320b 0%, #9a5f16 50%, #e0932e 100%);
+}
+
+/* ------------------------------------------------------------------ Claude (uma sessão) */
+
+.ch {
+  display: flex;
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ch-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 118px;
+  flex: none;
+}
+
+.ch-eyes {
+  --ew: 22px;
+  --eh: 40px;
+  --eg: 15px;
+  --eye: #ffe3cf;
+  --eye-glow: color-mix(in srgb, var(--m-color) 75%, white);
+  margin-bottom: 8px;
+}
+
+.ch-watch {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg2);
+}
+
+.ch-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--m-color);
+}
+
+.ch.status-working .ch-status i {
+  animation: dot-breathe 1.4s ease-in-out infinite;
+}
+
+.ch-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-title {
+  padding-right: 150px;
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ch-term {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ch-term:hover {
+  background: rgba(0, 0, 0, 0.42);
+}
+
+.ch-term-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px 6px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+
+.ch-term-head span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ch-line {
+  padding: 5px 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--m-color) 24%, transparent);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ch-line.cmd {
+  background: rgba(48, 209, 88, 0.15);
+  color: #a6f0b8;
+}
+
+.ch-msg {
+  display: -webkit-box;
+  padding: 6px 12px;
+  overflow: hidden;
+  font-family: var(--font-text);
+  font-size: 12px;
+  color: var(--fg2);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.ch-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.ch-step i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ch-step.done i {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.ch-step.now i {
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0.25));
+  animation: dot-breathe 1.4s ease-in-out infinite;
+}
+
+.ch-step span {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg3);
+}
+
+.ch-step.done span,
+.ch-step.now span {
+  color: var(--fg);
+}
+
+.ch .c-actions {
+  margin-top: 0;
+}
+
+.ch-links {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  display: flex;
+  gap: 2px;
+}
+
+/* ------------------------------------------------------------------ Música no estilo novo */
+
+.m-art {
+  border-radius: 22px;
+}
+
+.m-source {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.m-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.m-times {
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+/* Cards de lista (Claude, notificações…) com cantos mais redondos e vidro. */
+.c-card,
+.n-card,
+.dv-card {
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.c-pill {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ Outras abas no estilo vidro
+   Mesma linguagem da aba Início: placas de vidro com reflexo no topo, cantos de 18px,
+   metadados em mono maiúsculo, títulos em negrito e números grandes em mono. */
+
+.n-card,
+.c-card,
+.ev,
+.gh-pr,
+.cb-tile,
+.sh-tile,
+.dv-card,
+.dl-row,
+.s-section-body {
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.n-card:hover,
+.c-card:hover,
+.gh-pr:hover,
+.cb-tile:hover,
+.sh-tile:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.055));
+}
+
+.c-card.has-pending {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--m-color) 24%, transparent), color-mix(in srgb, var(--m-color) 10%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px color-mix(in srgb, var(--m-color) 45%, transparent);
+}
+
+.scroll {
+  gap: 8px;
+}
+
+/* Metadados em mono. */
+.n-app,
+.n-time,
+.ev-day,
+.ev-end,
+.gh-sub,
+.cb-meta,
+.sh-size,
+.nt-time,
+.c-elapsed,
+.s-section-title,
+.k-greet {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+}
+
+.n-app,
+.ev-day,
+.s-section-title,
+.k-greet {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.n-time,
+.ev-end,
+.gh-sub,
+.cb-meta,
+.sh-size,
+.nt-time,
+.c-elapsed {
+  font-size: 10.5px;
+}
+
+/* Títulos em negrito. */
+.n-title,
+.ev-title,
+.gh-title,
+.dv-name,
+.c-project,
+.sh-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Agenda: hora grande em mono; a reunião em andamento ganha um brilho azul. */
+.ev {
+  padding: 10px 14px;
+}
+
+.ev-time {
+  width: 54px;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ev.now {
+  background: linear-gradient(180deg, rgba(10, 132, 255, 0.24), rgba(10, 132, 255, 0.1));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(10, 132, 255, 0.4);
+}
+
+.ev-join {
+  border-radius: 12px;
+}
+
+/* Área de transferência: texto em mono, como um trecho de código. */
+.cb-grid {
+  gap: 8px;
+}
+
+.cb-tile {
+  height: 92px;
+}
+
+.cb-text {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* Notas: cartões coloridos com gradiente e reflexo. */
+.nt-card {
+  border-radius: 18px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--nt-color, #ffd60a) 34%, #17140f), color-mix(in srgb, var(--nt-color, #ffd60a) 14%, #121110));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px color-mix(in srgb, var(--nt-color, #ffd60a) 30%, transparent);
+}
+
+.nt-add {
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Prateleira. */
+.sh-tile {
+  padding: 14px 8px 10px;
+}
+
+/* Bateria e dispositivos: cards lado a lado, como na aba Início, com a porcentagem
+   grande em mono e um brilho verde (ou vermelho com pouca bateria). */
+.dv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 144px;
+  align-content: start;
+}
+
+.dv-grid .dv-card {
+  --dv: #30d158;
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0;
+  padding: 13px 14px 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 100% 120%, color-mix(in srgb, var(--dv) 38%, transparent), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+}
+
+.dv-grid .dv-card:has(.lv-fill.low) {
+  --dv: #ff453a;
+}
+
+.dv-grid .dv-card.off {
+  --dv: transparent;
+}
+
+.dv-grid .dv-card.pv.mic {
+  --dv: #ff9f0a;
+}
+
+.dv-grid .dv-card.pv.cam {
+  --dv: #30d158;
+}
+
+.dv-grid .dv-level {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.dv-grid .dv-main {
+  flex: none;
+}
+
+.dv-grid .dv-name {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dv-grid .dv-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dv-grid .lv {
+  margin-top: 8px;
+}
+
+/* Relógio: números grandes em mono, como o timer. */
+.k-time {
+  font-family: var(--mono);
+  font-size: 80px;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+}
+
+.k-sec {
+  font-family: var(--mono);
+  letter-spacing: 0;
+}
+
+.k-greet {
+  color: var(--fg2);
+}
+
+.k-message {
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Botões e chips no mesmo vidro. */
+.chip,
+.seg {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.chip:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.chip.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--fg);
+}
+
+.btn {
+  border-radius: 12px;
+}
+
+.btn.ghost {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.c-input {
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+.s-nav .chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Telas vazias. */
+.empty strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ Desempenho e animações suaves
+   Só opacidade e transform (a GPU compõe sem redesenhar). Nada de blur/filter animado. */
+
+/* O vidro e as camadas não forçam redesenho do resto da ilha. */
+.glass,
+.skin {
+  contain: strict;
+}
+
+.layer-expanded {
+  contain: layout paint;
+  will-change: opacity, transform;
+}
+
+/* Ilha fechada: animações da parte aberta param (não gastam nada escondidas). */
+#island:not(.expanded) .layer-expanded *,
+#island.expanded .layer-compact * {
+  animation-play-state: paused !important;
+}
+
+/* Entrada da aba: os itens sobem em cascata, um depois do outro. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+.panel > * {
+  animation: panel-in 0.32s var(--spring-soft);
+}
+
+.home > *,
+.scroll > *,
+.cb-grid > *,
+.shelf-grid > *,
+.nt-grid > *,
+.tm > *,
+.ch-side > *,
+.ch-main > *,
+.media > *,
+.m-info > *,
+.clock > *,
+.s-section {
+  animation: rise-in 0.45s var(--spring-soft) backwards;
+}
+
+:is(.home, .scroll, .cb-grid, .shelf-grid, .nt-grid, .tm, .ch-side, .ch-main, .media, .m-info, .clock) > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+:is(.home, .scroll, .cb-grid, .shelf-grid, .nt-grid, .tm, .ch-side, .ch-main, .media, .m-info, .clock) > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+:is(.home, .scroll, .cb-grid, .shelf-grid, .nt-grid, .tm, .ch-side, .ch-main, .media, .m-info, .clock) > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+:is(.home, .scroll, .cb-grid, .shelf-grid, .nt-grid, .tm, .ch-side, .ch-main, .media, .m-info, .clock) > :nth-child(n + 5) {
+  animation-delay: 0.16s;
+}
+
+/* Pílula da aba ativa: cresce com mola. */
+.tab.active {
+  animation: pill-in 0.4s var(--spring);
+}
+
+@keyframes pill-in {
+  from {
+    transform: scale(0.88);
+    opacity: 0.6;
+  }
+}
+
+/* Cards levantam de leve no hover e afundam no clique. */
+.n-card,
+.c-card,
+.gh-pr,
+.cb-tile,
+.sh-tile,
+.dv-card,
+.ev,
+.nt-card {
+  transition:
+    transform 0.25s var(--spring-soft),
+    background 0.2s ease;
+}
+
+.n-card:hover,
+.gh-pr:hover,
+.cb-tile:hover,
+.sh-tile:hover,
+.nt-card:hover,
+.ev:hover {
+  transform: translateY(-1.5px);
+}
+
+.n-card:active,
+.gh-pr:active,
+.sh-tile:active,
+.nt-card:active {
+  transform: scale(0.98);
+}
+
+/* Botões redondos e pílulas: mola no clique. */
+.btn,
+.chip,
+.icon-btn,
+.tab {
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.25s var(--spring-soft);
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+}
+
+/* Capa da música respira de leve enquanto toca. */
+@keyframes art-breathe {
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+#island.playing .m-art,
+#island.playing .hc-art {
+  animation: art-breathe 6s ease-in-out infinite;
+}
+
+/* Números que mudam (timer, relógio) entram deslizando. */
+.ly-anim {
+  animation: rise-in 0.35s var(--spring-soft);
+}
+
+/* ------------------------------------------------------------------ Animações passivas
+   Rodam sozinhas, devagar, sem você fazer nada. Só transform/opacity em camadas próprias. */
+
+/* Brilho do vidro: uma luz na cor da aba flutua lentamente por baixo da ilha. */
+.glass::before {
+  content: '';
+  position: absolute;
+  left: 10%;
+  bottom: -60%;
+  width: 80%;
+  height: 120%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), transparent);
+  opacity: 0.7;
+  will-change: transform;
+  animation: glow-drift 14s ease-in-out infinite alternate;
+}
+
+@keyframes glow-drift {
+  0% {
+    transform: translate(-18%, 4%) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate(6%, -6%) scale(1.12);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(20%, 2%) scale(0.95);
+    opacity: 0.6;
+  }
+}
+
+/* Reflexo de luz que atravessa os cards da aba Início de tempos em tempos. */
+.hc::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% 0;
+  z-index: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.13), transparent);
+  transform: translateX(-160%) skewX(-12deg);
+  pointer-events: none;
+  animation: sheen 9s ease-in-out infinite;
+}
+
+.hc:nth-child(2)::after {
+  animation-delay: 1.2s;
+}
+
+.hc:nth-child(3)::after {
+  animation-delay: 2.4s;
+}
+
+@keyframes sheen {
+  0%,
+  70% {
+    transform: translateX(-160%) skewX(-12deg);
+  }
+  100% {
+    transform: translateX(380%) skewX(-12deg);
+  }
+}
+
+/* Cores dos cards Claude e Foco "respiram". */
+.hc-claude::before,
+.hc-focus::before {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  background: radial-gradient(circle at 70% 80%, rgba(255, 255, 255, 0.16), transparent 55%);
+  pointer-events: none;
+  animation: color-float 11s ease-in-out infinite alternate;
+}
+
+.hc-focus::before {
+  animation-duration: 13s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes color-float {
+  from {
+    transform: translate(-10%, 6%) rotate(0deg);
+  }
+  to {
+    transform: translate(10%, -8%) rotate(25deg);
+  }
+}
+
+/* Olhos olham ao redor sozinhos (além de piscar). */
+.eyes:not(.busy) {
+  animation: wander 12s ease-in-out infinite;
+}
+
+@keyframes wander {
+  0%,
+  20%,
+  100% {
+    transform: translate(0, 0);
+  }
+  28%,
+  40% {
+    transform: translate(-3px, -1px);
+  }
+  50%,
+  62% {
+    transform: translate(3px, 1px);
+  }
+  72%,
+  85% {
+    transform: translate(0, -2px);
+  }
+}
+
+/* Pontinhos do topo e marcador do timer pulsam suave. */
+.top-dot {
+  animation: dot-breathe 3s ease-in-out infinite;
+}
+
+.tm-marker {
+  animation: dot-breathe 2.6s ease-in-out infinite;
+}
+
+/* Ícone da aba ativa flutua de leve. */
+.tab.active .icon {
+  animation: bob 3.2s ease-in-out infinite;
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+/* Notas balançam um tiquinho, cada uma no seu ritmo. */
+.nt-card:not(.editing) {
+  animation: rise-in 0.45s var(--spring-soft) backwards, tilt 7s ease-in-out 0.5s infinite;
+}
+
+.nt-card:nth-child(2n) {
+  animation-duration: 0.45s, 8.5s;
+}
+
+@keyframes tilt {
+  50% {
+    transform: rotate(0.6deg) translateY(-1px);
+  }
+}
+
+/* Barra de bateria com brilho correndo. */
+.lv-fill {
+  position: relative;
+  overflow: hidden;
+}
+
+.lv-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: sheen 5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

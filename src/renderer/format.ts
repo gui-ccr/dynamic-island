@@ -61,6 +61,24 @@ export function remaining(until: number, now = Date.now()): string {
   return secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`;
 }
 
+const weekdayFmt = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
+const monthFmt = new Intl.DateTimeFormat('pt-BR', { month: 'short' });
+
+/** Data do topo da ilha aberta: "SEG 24 NOV". */
+export function topDate(date = new Date()): string {
+  const clean = (text: string) => text.replace('.', '').slice(0, 3).toUpperCase();
+  return `${clean(weekdayFmt.format(date))} ${date.getDate().toString().padStart(2, '0')} ${clean(monthFmt.format(date))}`;
+}
+
+/** Cronômetro: "0:04", "12:30", "1:02:03". */
+export function stopwatch(since: number, now = Date.now()): string {
+  const secs = Math.max(0, Math.floor((now - since) / 1000));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = (secs % 60).toString().padStart(2, '0');
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
 /** Tempo decorrido curto: "12s", "4m", "1h 20m". */
 export function elapsed(since: number, now = Date.now()): string {
   const secs = Math.max(0, Math.floor((now - since) / 1000));

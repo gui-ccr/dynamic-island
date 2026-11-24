@@ -13,6 +13,8 @@
       <span class="ear ear-right" aria-hidden="true"></span>
 
       <div class="surface">
+        <!-- Vidro da ilha aberta: brilho na cor da aba e reflexo no topo -->
+        <div class="glass" aria-hidden="true"></div>
         <!-- Fundos do tema de música -->
         <div class="skin skin-spotify" aria-hidden="true"></div>
         <div class="skin skin-artwork" aria-hidden="true"><img id="art-bg" alt="" /></div>
@@ -23,10 +25,16 @@
         <div class="layer layer-expanded">
           <div class="ex">
             <header class="topbar">
-              <nav id="tabs" class="tabs" aria-label="Seções"></nav>
+              <div id="top-left" class="top-left"></div>
+              <div id="top-dots" class="top-dots"></div>
               <div id="top-right" class="top-right"></div>
             </header>
             <section id="panel" class="panel"></section>
+            <footer class="dock">
+              <button id="dock-plus" class="dock-btn" type="button" title="Barra rápida (timer, nota, Claude…)" aria-label="Barra rápida"></button>
+              <nav id="tabs" class="tabs" aria-label="Seções"></nav>
+              <button id="dock-next" class="dock-btn" type="button" title="Próxima aba" aria-label="Próxima aba"></button>
+            </footer>
           </div>
         </div>
       </div>

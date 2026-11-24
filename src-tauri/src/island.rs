@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use tauri::{Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Janela transparente fixa (DIP): cabe a ilha expandida com sombra e "orelhas".
-const BASE_W: f64 = 640.0;
-const BASE_H: f64 = 300.0;
+const BASE_W: f64 = 700.0;
+const BASE_H: f64 = 320.0;
 /// Faixa reservada no topo quando "Reservar espaço" está ligado (DIP).
 const BAR_H: f64 = 34.0;
 /// Em tela cheia a ilha some; esta faixa no topo faz ela abrir.
@@ -67,7 +67,7 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
         interactive: false,
         sizes: IslandSizes {
             compact: Size { width: 200.0, height: 34.0 },
-            expanded: Size { width: 580.0, height: 252.0 },
+            expanded: Size { width: 640.0, height: 276.0 },
         },
         monitor: None,
         docked: false,
