@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use tauri::{Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Janela transparente fixa (DIP): cabe a ilha expandida com sombra e "orelhas".
-const BASE_W: f64 = 700.0;
-const BASE_H: f64 = 320.0;
+const BASE_W: f64 = 1200.0;
+const BASE_H: f64 = 740.0;
 /// Faixa reservada no topo quando "Reservar espaço" está ligado (DIP).
 const BAR_H: f64 = 34.0;
 /// Em tela cheia a ilha some; esta faixa no topo faz ela abrir.
@@ -67,7 +67,7 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
         interactive: false,
         sizes: IslandSizes {
             compact: Size { width: 200.0, height: 34.0 },
-            expanded: Size { width: 640.0, height: 276.0 },
+            expanded: Size { width: 1140.0, height: 680.0 },
         },
         monitor: None,
         docked: false,
@@ -90,7 +90,7 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
         .focused(false)
         .focusable(false)
         .visible(false)
-        .additional_browser_args(crate::WEBVIEW_ARGS)
+        .additional_browser_args(&crate::webview_args())
         .build()?;
     let _ = win.set_ignore_cursor_events(true);
     // Arrastar arquivos: janela "pegadora" que aparece sobre a ilha durante o arrasto (filedrop.rs).
@@ -172,7 +172,9 @@ pub fn place() {
         let s = hub::settings();
         (s.num("/ui/topOffset").clamp(0.0, 40.0), s.bool("/docked"))
     };
-    let k = monitor.scale * scale;
+    // Tela pequena: encolhe para caber (a mesma conta de uiScale() no main.ts).
+    let fit = (monitor.w as f64 / monitor.scale / BASE_W).min(monitor.h as f64 / monitor.scale / BASE_H);
+    let k = monitor.scale * scale.min(fit);
     let width = (BASE_W * k).round() as i32;
     let height = (BASE_H * k).round() as i32;
     let x = monitor.x + (monitor.w - width) / 2;
@@ -340,6 +342,12 @@ fn expanded_rect(core: &Core) -> Option<(i32, i32, i32, i32)> {
     Some((x, y, w, h))
 }
 
+/// Ilha aberta em pixels físicos, com a escala usada (tela × tamanho escolhido).
+pub fn open_area() -> Option<(i32, i32, i32, i32, f64)> {
+    let (x, y, w, h) = expanded_rect(&core())?;
+    Some((x, y, w, h, w as f64 / 1140.0))
+}
+
 fn inside(rect: Option<(i32, i32, i32, i32)>, (cx, cy): (i32, i32)) -> bool {
     rect.map(|(x, y, w, h)| cx >= x && cx <= x + w && cy >= y && cy <= y + h).unwrap_or(false)
 }
@@ -352,6 +360,9 @@ fn poll_loop() {
     let mut pressed_outside = false;
     let mut catcher_on = false;
     let mut released_at: Option<Instant> = None;
+    // Guardado: perguntar à janela a cada volta passa pela thread principal.
+    let own = window().and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
+    let mut last_enforce = Instant::now();
     loop {
         thread::sleep(POLL);
         if !is_visible() {
@@ -413,10 +424,9 @@ fn poll_loop() {
 
         if last_fullscreen.elapsed() >= FULLSCREEN_EVERY {
             last_fullscreen = Instant::now();
-            let hwnd = window().and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).unwrap_or(0);
             let monitor = core().monitor;
             if let Some(m) = monitor {
-                let fullscreen = win::is_fullscreen((m.x, m.y, m.x + m.w, m.y + m.h), hwnd);
+                let fullscreen = win::is_fullscreen((m.x, m.y, m.x + m.w, m.y + m.h), own);
                 let changed = {
                     let mut core = core();
                     let changed = core.state.fullscreen != fullscreen;
@@ -429,10 +439,11 @@ fn poll_loop() {
             }
         }
 
+        let chatting = crate::whatsapp::in_use(own);
         let (changed, interactive_change) = {
             let mut core = core();
             let hit = inside(hit_rect(&core), cursor);
-            let should_expand = core.state.pinned || core.keyboard || hit;
+            let should_expand = core.state.pinned || core.keyboard || hit || chatting;
             let mut changed = None;
             if should_expand != core.state.expanded {
                 core.state.expanded = should_expand;
@@ -451,7 +462,13 @@ fn poll_loop() {
             }
         }
         if let Some(state) = changed {
+            if !state.expanded {
+                crate::whatsapp::hide();
+            }
             emit_state(state);
+        } else if last_enforce.elapsed() >= Duration::from_millis(300) && !core().state.expanded {
+            last_enforce = Instant::now();
+            crate::whatsapp::enforce_closed();
         }
     }
 }

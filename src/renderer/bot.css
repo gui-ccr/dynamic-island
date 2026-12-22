@@ -1,0 +1,201 @@
+/* O bot na tela. A janela tem 520x320 (igual ao bot.rs). --x: centro dele; --y: topo dele.
+   Pendurado embaixo da ilha: x = 160. Nos cantos ou solto: no meio da janela. */
+
+@font-face {
+  font-family: Geist;
+  src: url('geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  color-scheme: dark;
+  --acc: #c8f169;
+  --size: 96px;
+  --x: 160px;
+  --y: 16px;
+  --jx: 0px;
+  --jy: 0px;
+  --turn: 0deg;
+  --swing: 0deg;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #f4f4f1;
+  font: 13.5px/1.35 Geist, 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body.loose {
+  --x: 260px;
+  --y: calc(160px - var(--size) / 2);
+}
+
+#cord {
+  position: absolute;
+  left: calc(var(--x) - 1px);
+  top: 0;
+  width: 2px;
+  height: 34px;
+  background: linear-gradient(#000, var(--acc));
+}
+.loose #cord,
+.dragging #cord,
+.playing #cord {
+  visibility: hidden;
+}
+
+#actor {
+  position: absolute;
+  left: calc(var(--x) - var(--size) / 2);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  transform: translate(var(--jx), var(--jy)) rotate(var(--turn));
+  transition: transform 0.36s cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+#body {
+  height: 100%;
+  cursor: grab;
+  transform-origin: 50% 0;
+  animation: sway 4.4s ease-in-out infinite;
+  touch-action: none;
+}
+.loose #body {
+  transform-origin: 50% 100%;
+  animation: hover 3.8s ease-in-out infinite;
+}
+.asleep #body {
+  animation-duration: 8s;
+}
+.angry #body {
+  animation: shake 0.12s linear 6;
+}
+.dragging #body {
+  animation: none;
+  transform: rotate(var(--swing));
+  cursor: grabbing;
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes hover {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+.bot-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#bubble {
+  position: absolute;
+  left: calc(var(--x) + var(--size) / 2 + 8px);
+  top: 30px;
+  max-width: 230px;
+  padding: 11px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: #141518;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translateY(5px) scale(0.97);
+  transform-origin: 0 100%;
+  transition: opacity 0.18s, transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+.loose #bubble {
+  top: calc(var(--y) - 30px);
+  max-width: 172px;
+}
+/* Perto da borda de baixo o balão cresce para cima; perto da direita, abre para a esquerda. */
+.loose.up #bubble {
+  top: auto;
+  bottom: calc(160px - var(--size) / 2);
+}
+.loose.left #bubble {
+  left: auto;
+  right: calc(260px + var(--size) / 2 + 8px);
+  border-radius: 18px 18px 6px 18px;
+  transform-origin: 100% 100%;
+}
+#bubble.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+#bubble b {
+  color: var(--acc);
+  font-weight: 600;
+}
+#bubble .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+#bubble button {
+  padding: 4px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+#bubble button:hover {
+  border-color: var(--acc);
+}
+#bubble button:first-child {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: #0c0d0a;
+  font-weight: 600;
+}
+
+#clock {
+  position: absolute;
+  left: calc(var(--x) - 34px);
+  top: calc(var(--y) + var(--size) + 2px);
+  width: 68px;
+  padding: 2px 0;
+  border-radius: 999px;
+  background: #141518;
+  color: var(--acc);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  visibility: hidden;
+}
+#clock.on {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #body {
+    animation: none !important;
+  }
+}

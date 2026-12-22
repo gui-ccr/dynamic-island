@@ -6,7 +6,8 @@ import type { CalendarEvent } from './types';
 
 /** Janela de eventos: desde 1 h atrás até o fim de amanhã. */
 const PAST_MS = 60 * 60 * 1000;
-const MAX_OCCURRENCES = 500;
+/** Contadas desde o começo da série: um evento diário de anos atrás passa de mil. */
+const MAX_OCCURRENCES = 5000;
 const MEETING_URL = /https:\/\/(?:meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|[\w-]+\.zoom\.us|zoom\.us)\/[^\s"<>)\\]+/i;
 
 function windowEnd(now: number): number {
@@ -24,13 +25,16 @@ function meetingLink(...texts: (string | null | undefined)[]): string | null {
   return null;
 }
 
-/** Converte o texto .ics em eventos dentro da janela [agora - 1 h, fim de amanhã]. */
-export function parseCalendar(ics: string, now = Date.now()): CalendarEvent[] {
+/** Converte o texto .ics em eventos dentro da janela (padrão: de 1 h atrás até o fim de amanhã). */
+export function parseCalendar(
+  ics: string,
+  now = Date.now(),
+  range: { from: number; to: number } = { from: now - PAST_MS, to: windowEnd(now) }
+): CalendarEvent[] {
   const root = new ICAL.Component(ICAL.parse(ics));
   for (const tz of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(tz);
 
-  const from = now - PAST_MS;
-  const to = windowEnd(now);
+  const { from, to } = range;
   const events: CalendarEvent[] = [];
 
   // Ocorrências alteradas de eventos recorrentes vêm como VEVENT com RECURRENCE-ID.

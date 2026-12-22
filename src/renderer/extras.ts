@@ -16,9 +16,12 @@ import type {
 } from '../shared/types';
 import { h, type Child } from './dom';
 import * as fmt from './format';
+import { option } from './look';
+import { card, choice, pill, round, stage, tabChoice } from './stage';
+import { native } from './store';
 import { icon, type IconName } from './icons';
 
-export type ExtraTab = 'timer' | 'devices' | 'calendar' | 'github' | 'shelf';
+export type ExtraTab = 'timer' | 'devices' | 'calendar' | 'github' | 'shelf' | 'downloads';
 
 /** Aviso genérico na ilha fechada. */
 export interface InfoPeek {
@@ -28,7 +31,7 @@ export interface InfoPeek {
   app: string;
   title: string;
   body: string;
-  tab: ExtraTab | 'clipboard';
+  tab: ExtraTab | 'clipboard' | 'routine';
   /** Aparece mesmo com o Não perturbe ligado (bateria, como no iPhone). */
   important?: boolean;
 }
@@ -243,19 +246,25 @@ export function devicesPanel(): HTMLElement {
       h('div', { class: 'dv-card pv cam' }, h('div', { class: 'dv-icon' }, icon('camera')), h('div', { class: 'dv-main' }, h('div', { class: 'dv-name', text: 'Câmera em uso' }), h('div', { class: 'dv-sub', text: camera.join(', ') }))),
   ];
 
-  if (!pc && !extra.devices.length && !microphone.length && !camera.length) {
-    return ctx.empty('headphones', 'Nada por aqui', 'Bateria do computador e aparelhos Bluetooth pareados aparecem aqui.');
-  }
-  return h(
-    'div',
-    { class: 'list-panel' },
-    h('div', { class: 'head' }, h('h3', { text: 'Bateria e dispositivos' })),
-    h('div', { class: 'scroll dv-grid' }, ...privacyRows, pc, ...connected.map(deviceRow), ...others.map(deviceRow))
-  );
+  const cards = [...privacyRows, pc, ...connected.map(deviceRow), ...(option('devices', 'off', true) ? others.map(deviceRow) : [])].filter(Boolean);
+  return stage({
+    tab: 'devices',
+    kick: 'Computador e Bluetooth',
+    title: 'Bateria',
+    count: connected.length || undefined,
+    options: [tabChoice('devices', 'off', 'Aparelhos desconectados', [[true, 'Mostrar'], [false, 'Esconder']], true)],
+    main: [cards.length ? h('div', { class: 'scroll dv-grid' }, ...cards) : ctx.empty('headphones', 'Nada por aqui', 'Bateria do computador e aparelhos Bluetooth pareados aparecem aqui.')],
+    side: [
+      b && card('lime', b.charging ? 'Carregando' : 'Na bateria', h('b', { class: 'big', text: `${b.level}%` }), !b.charging && Number.isFinite(b.dischargingTime) && b.dischargingTime > 0 && h('span', { text: `Cerca de ${fmt.hoursMinutes(b.dischargingTime)}` })),
+      card('light', 'Conectados', h('b', { class: 'big', text: String(connected.length) })),
+      card('dark grow', 'Microfone e câmera', h('b', { text: microphone.length || camera.length ? 'Em uso' : 'Livres' }), h('span', { text: [...microphone, ...camera].join(', ') || 'Nenhum programa usando agora.' })),
+    ],
+  });
 }
 
 // ------------------------------------------------------------------ Timer
 
+const PRESETS = [5, 10, 15, 25, 45, 60];
 const timer = { duration: 0, endsAt: null as number | null, pausedLeft: null as number | null, done: false };
 
 export const timerActive = (): boolean => timer.endsAt !== null || timer.pausedLeft !== null;
@@ -461,7 +470,7 @@ export function timerPanel(): HTMLElement {
 
   const panel = h(
     'div',
-    { class: `tm${timer.done ? ' done' : ''}${active ? ' on' : ''}` },
+    { class: `tm ${option('timer', 'color', 'lime')}${timer.done ? ' done' : ''}${active ? ' on' : ''}` },
     h(
       'div',
       { class: 'tm-top' },
@@ -479,7 +488,20 @@ export function timerPanel(): HTMLElement {
     ruler(!running)
   );
   requestAnimationFrame(() => paintRuler());
-  return panel;
+  return stage({
+    tab: 'timer',
+    kick: timer.done ? 'Tempo esgotado' : timerPaused() ? 'Pausado' : active ? 'Contando' : 'Arraste a régua ou escolha um tempo',
+    title: 'Foco',
+    options: [
+      tabChoice('timer', 'color', 'Cartão', [['dark', 'Escuro'], ['lime', 'Colorido'], ['light', 'Claro']], 'lime'),
+      choice('Silenciar avisos', [[true, 'Sim'], [false, 'Não']], ctx.focus(), (focus) => ctx.api.updateSettings({ focus })),
+    ],
+    main: [panel],
+    side: [
+      h('div', { class: 'st-card dark grow tm-presets' }, h('small', { text: 'Começar já' }), ...PRESETS.map((m) => h('button', { attrs: { type: 'button', 'aria-label': `${m} minutos` }, on: { click: () => startTimer(m) } }, h('b', { text: String(m) }), h('small', { text: 'min' })))),
+      card('light', 'Modo foco', h('b', { text: ctx.focus() ? 'Ligado' : 'Desligado' }), h('span', { text: 'Sem prévias nem som enquanto você trabalha.' })),
+    ],
+  });
 }
 
 // ------------------------------------------------------------------ Calendário
@@ -549,7 +571,7 @@ export function calendarPanel(): HTMLElement {
       ctx.releaseKeyboard();
       ctx.api.setSecret('calendarUrl', url);
     };
-    return h(
+    return stage({ tab: 'calendar', kick: 'Google Agenda ou Outlook', title: 'Agenda', main: [h(
       'div',
       { class: 'setup' },
       h('div', { class: 's-label', text: 'Conectar sua agenda' }),
@@ -572,32 +594,12 @@ export function calendarPanel(): HTMLElement {
         }),
         ctx.actionButton('Salvar', 'primary', save)
       )
-    );
+    )] });
   }
 
-  const tools = h(
-    'div',
-    { class: 's-actions' },
-    h(
-      'button',
-      { class: 'icon-btn', title: 'Atualizar', attrs: { type: 'button', 'aria-label': 'Atualizar' }, on: { click: () => ctx.api.refreshIntegrations() } },
-      icon('refresh')
-    ),
-    h('button', {
-      class: 'link-btn',
-      text: 'Trocar agenda',
-      attrs: { type: 'button' },
-      on: { click: () => ctx.api.setSecret('calendarUrl', '') },
-    })
-  );
-
+  const actions = [round('refresh', 'Atualizar', () => ctx.api.refreshIntegrations()), pill('Trocar agenda', false, () => ctx.api.setSecret('calendarUrl', ''))];
   if (extra.calendarState === 'error') {
-    return h(
-      'div',
-      { class: 'list-panel' },
-      h('div', { class: 'head' }, h('h3', { text: 'Agenda' }), tools),
-      ctx.empty('calendar', 'Não consegui ler a agenda', 'Confira se o link iCal está certo e se você está online.')
-    );
+    return stage({ tab: 'calendar', kick: 'Hoje e amanhã', title: 'Agenda', actions, main: [ctx.empty('calendar', 'Não consegui ler a agenda', 'Confira se o link iCal está certo e se você está online.')] });
   }
 
   const now = Date.now();
@@ -646,21 +648,24 @@ export function calendarPanel(): HTMLElement {
     );
   };
 
-  return h(
-    'div',
-    { class: 'list-panel' },
-    h('div', { class: 'head' }, h('h3', { text: 'Agenda' }), tools),
-    upcoming.length
-      ? h(
-          'div',
-          { class: 'scroll' },
-          ...[...groups.entries()].flatMap(([label, events]) => [
-            h('div', { class: 'ev-day', text: label }),
-            ...events.map(row),
-          ])
-        )
-      : ctx.empty('calendar', extra.calendarState === 'loading' ? 'Carregando agenda…' : 'Nada marcado', 'Hoje e amanhã livres.')
-  );
+  const next = upcoming.find((e) => !e.allDay);
+  const today = upcoming.filter((e) => dayLabel(e.start) === dayLabel(now)).length;
+  return stage({
+    tab: 'calendar',
+    kick: 'Hoje e amanhã',
+    title: 'Agenda',
+    count: upcoming.length || undefined,
+    actions,
+    main: [
+      upcoming.length
+        ? h('div', { class: 'scroll' }, ...[...groups.entries()].flatMap(([label, events]) => [h('div', { class: 'ev-day', text: label }), ...events.map(row)]))
+        : ctx.empty('calendar', extra.calendarState === 'loading' ? 'Carregando agenda…' : 'Nada marcado', 'Hoje e amanhã livres.'),
+    ],
+    side: [
+      card('lime', next && next.start <= now ? 'Acontecendo agora' : 'Próximo', h('b', { text: next ? next.title : 'Nada marcado' }), next && h('span', { text: `${fmt.clockTime(new Date(next.start))} às ${fmt.clockTime(new Date(next.end))}` })),
+      card('light', 'Hoje', h('b', { class: 'big', text: String(today) })),
+    ],
+  });
 }
 
 // ------------------------------------------------------------------ GitHub
@@ -719,7 +724,7 @@ export function githubPanel(): HTMLElement {
       ctx.releaseKeyboard();
       ctx.api.setSecret('githubToken', token);
     };
-    return h(
+    return stage({ tab: 'github', kick: 'Pull requests', title: 'GitHub', main: [h(
       'div',
       { class: 'setup' },
       h('div', { class: 's-label', text: 'Conectar ao GitHub' }),
@@ -752,35 +757,19 @@ export function githubPanel(): HTMLElement {
         }),
         ctx.actionButton('Salvar', 'primary', save)
       )
-    );
+    )] });
   }
 
-  const tools = h(
-    'div',
-    { class: 's-actions' },
-    h(
-      'button',
-      { class: 'icon-btn', title: 'Atualizar', attrs: { type: 'button', 'aria-label': 'Atualizar' }, on: { click: () => ctx.api.refreshIntegrations() } },
-      icon('refresh')
-    ),
-    h('button', {
-      class: 'link-btn',
-      text: 'Desconectar',
-      attrs: { type: 'button' },
-      on: { click: () => ctx.api.setSecret('githubToken', '') },
-    })
-  );
-
+  const actions = [round('refresh', 'Atualizar', () => ctx.api.refreshIntegrations()), pill('Desconectar', false, () => ctx.api.setSecret('githubToken', ''))];
   const data = extra.github;
   if (extra.githubState === 'error' || !data) {
-    return h(
-      'div',
-      { class: 'list-panel' },
-      h('div', { class: 'head' }, h('h3', { text: 'GitHub' }), tools),
-      extra.githubState === 'error'
-        ? ctx.empty('git', 'Não consegui falar com o GitHub', 'Confira o token (escopo "repo") e se você está online.')
-        : ctx.empty('git', 'Carregando…')
-    );
+    return stage({
+      tab: 'github',
+      kick: 'Pull requests',
+      title: 'GitHub',
+      actions,
+      main: [extra.githubState === 'error' ? ctx.empty('git', 'Não consegui falar com o GitHub', 'Confira o token (escopo "repo") e se você está online.') : ctx.empty('git', 'Carregando…')],
+    });
   }
 
   const prRow = (pr: GitHubPr, mine: boolean) =>
@@ -803,21 +792,17 @@ export function githubPanel(): HTMLElement {
       )
     );
 
-  return h(
-    'div',
-    { class: 'list-panel' },
-    h('div', { class: 'head' }, h('h3', {}, 'GitHub', h('span', { class: 'count', text: data.login })), tools),
-    h(
-      'div',
-      { class: 'scroll' },
-      h('div', { class: 'ev-day', text: `Revisão pedida · ${data.reviewRequests.length}` }),
-      ...(data.reviewRequests.length
-        ? data.reviewRequests.map((pr) => prRow(pr, false))
-        : [h('div', { class: 'gh-none', text: 'Nenhum PR esperando você.' })]),
-      h('div', { class: 'ev-day', text: `Seus PRs · ${data.myPrs.length}` }),
-      ...(data.myPrs.length ? data.myPrs.map((pr) => prRow(pr, true)) : [h('div', { class: 'gh-none', text: 'Nenhum PR aberto.' })])
-    )
-  );
+  const column = (title: string, list: GitHubPr[], mine: boolean, none: string) =>
+    h('div', { class: 'gh-col' }, h('div', { class: 'ov-row' }, h('b', { text: title }), h('em', { text: String(list.length) })), h('div', { class: 'scroll' }, ...(list.length ? list.map((pr) => prRow(pr, mine)) : [h('div', { class: 'gh-none', text: none })])));
+  const failing = data.myPrs.filter((pr) => pr.checks === 'FAILURE' || pr.checks === 'ERROR').length;
+  return stage({
+    tab: 'github',
+    kick: `Conectado como ${data.login}`,
+    title: 'GitHub',
+    actions,
+    main: [h('div', { class: 'gh-cols' }, column('Para você revisar', data.reviewRequests, false, 'Nenhum PR esperando você.'), column('Seus PRs', data.myPrs, true, 'Nenhum PR aberto.'))],
+    side: [card('lime', 'Esperando sua revisão', h('b', { class: 'big', text: String(data.reviewRequests.length) })), card('light', 'Seus PRs abertos', h('b', { class: 'big', text: String(data.myPrs.length) })), card('dark grow', 'Testes falhando', h('b', { class: 'big', text: String(failing) }), h('span', { text: failing ? 'Abra o PR para ver o erro.' : 'Tudo certo por enquanto.' }))],
+  });
 }
 
 // ------------------------------------------------------------------ Prateleira
@@ -842,7 +827,7 @@ export function setDownloadDone(done: DownloadDone): void {
     app: 'Download concluído',
     title: done.name,
     body: fileSize(done.bytes),
-    tab: 'shelf',
+    tab: 'downloads',
   });
 }
 
@@ -868,37 +853,25 @@ function downloadsStrip(): HTMLElement | null {
       h('button', { class: 'link-btn', text: 'Na pasta', attrs: { type: 'button' }, on: { click: () => ctx.api.openDownload(d.path, true) } })
     )
   );
-  return h('div', { class: 'dl' }, h('div', { class: 'ev-day', text: 'Downloads' }), ...running, ...done);
+  return h('div', { class: 'dl' }, ...running, ...done);
 }
 
 export function shelfPanel(): HTMLElement {
-  const downloads = downloadsStrip();
-  if (!extra.shelf.length && downloads) {
-    return h('div', { class: 'list-panel' }, h('div', { class: 'scroll' }, downloads, h('div', { class: 'drop small' }, icon('shelf'), h('span', { text: 'Arraste arquivos para cá para guardar na prateleira.' }))));
-  }
-  if (!extra.shelf.length) {
-    return h(
+  const files = extra.shelf;
+  const total = files.reduce((sum, f) => sum + (f.size || 0), 0);
+  return stage({
+    tab: 'shelf',
+    kick: 'Prateleira',
+    title: 'Arquivos',
+    count: files.length,
+    options: [tabChoice('shelf', 'cols', 'Colunas', [[3, '3'], [4, '4'], [5, '5']], 4)],
+    actions: files.length ? [pill('Limpar tudo', false, () => ctx.api.clearShelf())] : [],
+    main: [
+      files.length
+        ? h(
       'div',
-      { class: `drop${extra.dragging ? ' active' : ''}` },
-      icon('shelf'),
-      h('strong', { text: extra.dragging ? 'Solte aqui' : 'Arraste arquivos para cá' }),
-      h('span', { text: 'Guarde arquivos na ilha e arraste de volta para qualquer app.' })
-    );
-  }
-  return h(
-    'div',
-    { class: `list-panel${extra.dragging ? ' dropping' : ''}` },
-    h(
-      'div',
-      { class: 'head' },
-      h('h3', {}, 'Prateleira', h('span', { class: 'count', text: String(extra.shelf.length) })),
-      h('button', { class: 'link-btn', text: 'Limpar', attrs: { type: 'button' }, on: { click: () => ctx.api.clearShelf() } })
-    ),
-    downloads,
-    h(
-      'div',
-      { class: 'cb-grid shelf-grid' },
-      ...extra.shelf.map((item) =>
+      { class: `cb-grid shelf-grid cols-${option('shelf', 'cols', 4)}${extra.dragging ? ' dropping' : ''}` },
+      ...files.map((item) =>
         h(
           'div',
           {
@@ -934,5 +907,25 @@ export function shelfPanel(): HTMLElement {
         )
       )
     )
-  );
+        : h('div', { class: `drop${extra.dragging ? ' active' : ''}` }, icon('shelf'), h('strong', { text: extra.dragging ? 'Solte aqui' : 'Arraste arquivos para cá' }), h('span', { text: 'Guarde arquivos na ilha e arraste de volta para qualquer app.' })),
+    ],
+    side: [card('lime', 'Guardados', h('b', { class: 'big', text: String(files.length) })), card('light', 'Tamanho total', h('b', { text: fileSize(total) })), card('dark grow', 'Como usar', h('span', { text: 'Arraste um arquivo até a ilha para guardar. Arraste daqui para outro programa para usar.' }))],
+  });
+}
+
+export function downloadsPanel(): HTMLElement {
+  const strip = downloadsStrip();
+  const { downloads, recentDownloads } = extra;
+  return stage({
+    tab: 'downloads',
+    kick: 'Do navegador',
+    title: 'Downloads',
+    count: downloads.length || undefined,
+    main: [strip ? h('div', { class: 'scroll' }, strip) : ctx.empty('download', 'Nenhum download agora', 'Quando você baixar algo, o progresso aparece aqui.')],
+    side: [
+      card('lime', 'Baixando', h('b', { class: 'big', text: String(downloads.length) })),
+      card('light', 'Concluídos agora há pouco', h('b', { class: 'big', text: String(recentDownloads.length) })),
+      card('dark grow', 'Pasta', h('b', { text: 'Downloads' }), h('button', { class: 'st-btn', text: 'Abrir a pasta', attrs: { type: 'button' }, on: { click: () => void native('radial_run', { id: 'downloads' }) } })),
+    ],
+  });
 }

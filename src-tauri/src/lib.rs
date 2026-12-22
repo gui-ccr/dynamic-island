@@ -1,27 +1,33 @@
 //! Dynamic Island para Windows (Tauri). A interface (HTML/CSS/TS) é a mesma da versão
 //! Electron; aqui ficam a janela, a bandeja e a integração com o Windows.
 
+mod bot;
 mod claude;
 mod clipboard;
 mod commands;
+mod data;
 mod devices;
 mod downloads;
 mod filedrop;
 mod hub;
 mod integrations;
 mod island;
+mod jira;
 mod lyrics;
 mod media;
 mod model;
 mod notes;
 mod notifications;
+mod pc;
 mod privacy;
+mod radial;
 mod secrets;
 mod settings;
 mod shelf;
 mod spotify;
 mod tray;
 mod volume;
+mod whatsapp;
 mod win;
 
 /// Modo hook do Claude Code (`Dynamic Island.exe --claude-hook`): repassa o evento e sai.
@@ -35,9 +41,18 @@ use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 /// Argumentos do WebView2 (iguais em todas as janelas, que compartilham o mesmo navegador).
-/// A ilha é pequena: renderizar por software economiza o processo de GPU inteiro.
-pub const WEBVIEW_ARGS: &str =
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-extensions --no-first-run";
+/// Com a placa de vídeo: aberta, a ilha é grande, e por software a animação caía a 30 quadros/s.
+const WEBVIEW_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-extensions --no-first-run";
+
+/// Em desenvolvimento, DYNAMIC_ISLAND_WEBVIEW_ARGS troca os argumentos (para medir desempenho).
+pub fn webview_args() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(args) = std::env::var("DYNAMIC_ISLAND_WEBVIEW_ARGS") {
+        return args;
+    }
+    WEBVIEW_ARGS.into()
+}
 
 /// Inicializa o WinRT na thread atual (necessário para as APIs de mídia e notificações).
 pub fn winrt_init() {
@@ -146,16 +161,22 @@ pub fn run() {
                     let _ = claude::set_hooks(true);
                 }
             });
+            bot::start();
+            radial::register();
             register_shortcut();
             set_autostart(hub::settings().bool("/launchAtLogin"));
             // Só em desenvolvimento: DYNAMIC_ISLAND_TABS=media,notes abre a ilha e passa pelas
-            // abas (uma a cada 3 s), para conferir a interface sem mexer no mouse.
+            // abas (uma a cada 3 s; "-" fecha), para conferir a interface sem mexer no mouse.
             #[cfg(debug_assertions)]
             if let Ok(tabs) = std::env::var("DYNAMIC_ISLAND_TABS") {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(4));
                     for tab in tabs.split(',') {
-                        hub::emit("island:open-tab", tab.trim().to_string());
+                        if tab.trim() == "-" {
+                            island::toggle_open();
+                        } else {
+                            hub::emit("island:open-tab", tab.trim().to_string());
+                        }
                         std::thread::sleep(std::time::Duration::from_secs(3));
                     }
                 });
@@ -195,12 +216,63 @@ pub fn run() {
             commands::shelf_drag,
             commands::open_download,
             commands::set_secret,
+            jira::jira_connect,
+            jira::jira_disconnect,
+            jira::jira_site,
+            jira::jira_me,
+            jira::jira_mine,
+            jira::jira_boards,
+            jira::jira_board,
+            jira::jira_issue,
+            jira::jira_steps,
+            jira::jira_advance,
+            jira::jira_people,
+            jira::jira_assign,
+            jira::jira_comment,
+            jira::jira_open,
+            jira::jira_photo,
             commands::refresh_integrations,
             commands::spotify_connect,
             commands::spotify_disconnect,
             commands::notes_save,
             commands::lyrics_card_toggle,
             commands::lyrics_card_close,
+            commands::data_all,
+            commands::data_set,
+            commands::panel_open,
+            commands::games_open,
+            commands::bot_power,
+            commands::bot_place,
+            commands::bot_area,
+            commands::bot_grab,
+            commands::bot_drag,
+            commands::bot_release,
+            commands::bot_cursor,
+            commands::bot_watch,
+            commands::bot_programs,
+            commands::idle_seconds,
+            commands::open_downloads_folder,
+            commands::pc_stats,
+            commands::pc_light,
+            commands::pc_about,
+            commands::background_get,
+            commands::background_pick,
+            commands::pc_close_app,
+            commands::pc_temp,
+            commands::pc_empty_bin,
+            commands::pc_energy,
+            commands::pc_set_plan,
+            commands::pc_schedule,
+            commands::whatsapp_show,
+            commands::whatsapp_hide,
+            commands::whatsapp_reload,
+            commands::radial_register,
+            commands::radial_is_open,
+            commands::radial_close,
+            commands::radial_run,
+            commands::radial_volume,
+            commands::radial_windows,
+            commands::radial_focus,
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o app")

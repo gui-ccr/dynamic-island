@@ -1,6 +1,6 @@
 {
   "name": "dynamic-island",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Dynamic Island para Windows",
   "private": true,
   "scripts": {
@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",

@@ -5,6 +5,8 @@ import type { Note, NotesData } from '../shared/types';
 import { h, type Child } from './dom';
 import * as fmt from './format';
 import { icon } from './icons';
+import { option } from './look';
+import { card, stage, tabChoice } from './stage';
 
 export const NOTE_COLORS = ['#ffd60a', '#ff9f0a', '#ff453a', '#ff6482', '#bf5af2', '#0a84ff', '#30d158', '#8e8e93'];
 
@@ -338,10 +340,21 @@ export function notesPanel(): HTMLElement {
   );
 
   const cards: Child[] = notes.map(noteCard);
-  return h(
-    'div',
-    { class: 'list-panel notes' },
-    groupBar(),
-    h('div', { class: 'nt-grid' }, addTile, ...cards)
-  );
+  const group = data.groups.find((g) => g.id === activeGroup);
+  return stage({
+    tab: 'notes',
+    kick: 'Suas notas',
+    title: group?.name ?? 'Notas',
+    count: notes.length,
+    options: [
+      tabChoice('notes', 'style', 'Estilo', [['solid', 'Cor cheia'], ['soft', 'Cor suave'], ['line', 'Só a borda']], 'solid'),
+      tabChoice('notes', 'cols', 'Colunas', [[2, '2'], [3, '3'], [4, '4']], 3),
+      tabChoice('notes', 'text', 'Tamanho do texto', [['s', 'Pequeno'], ['m', 'Médio'], ['l', 'Grande']], 'm'),
+    ],
+    main: [h('div', { class: `nt-grid cols-${option('notes', 'cols', 3)} nt-${option('notes', 'style', 'solid')} text-${option('notes', 'text', 'm')}` }, addTile, ...cards)],
+    side: [
+      h('div', { class: 'st-card dark grow notes' }, h('small', { text: 'Grupos' }), groupBar()),
+      card('light', 'No total', h('b', { class: 'big', text: String(data.notes.length) }), h('span', { text: data.notes.length === 1 ? 'nota guardada' : 'notas guardadas' })),
+    ],
+  });
 }

@@ -5,7 +5,7 @@
 //! sempre, e um que espera um Mutex segura a janela e a bandeja junto.
 
 use crate::model::{ClaudeResponse, IslandSizes};
-use crate::{claude, clipboard, devices, downloads, hub, integrations, island, lyrics, media, notes, notifications, privacy, secrets, shelf, spotify, tray};
+use crate::{bot, claude, clipboard, data, devices, downloads, hub, integrations, island, lyrics, media, notes, notifications, privacy, secrets, shelf, spotify, tray, pc, radial, whatsapp};
 use serde_json::{json, Value};
 use tauri::{Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
@@ -215,7 +215,7 @@ pub fn reader_open(app: tauri::AppHandle, id: String) {
         .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .additional_browser_args(crate::WEBVIEW_ARGS);
+        .additional_browser_args(&crate::webview_args());
     if let Ok(win) = builder.build() {
         if let Some(pos) = position {
             let _ = win.set_position(pos);
@@ -327,7 +327,7 @@ pub fn lyrics_card_toggle(app: tauri::AppHandle) {
         .shadow(true)
         .always_on_top(true)
         .skip_taskbar(true)
-        .additional_browser_args(crate::WEBVIEW_ARGS);
+        .additional_browser_args(&crate::webview_args());
     if let Ok(win) = builder.build() {
         if let Some(pos) = position {
             let _ = win.set_position(pos);
@@ -342,14 +342,14 @@ pub fn lyrics_card_close(app: tauri::AppHandle) {
     }
 }
 
-/// Só GitHub e links de reunião (Meet, Teams, Zoom).
+/// Só GitHub, Google Agenda (contas) e links de reunião (Meet, Teams, Zoom).
 fn allowed_url(raw: &str) -> bool {
     let Ok(url) = url::Url::parse(raw) else { return false };
     if url.scheme() != "https" {
         return false;
     }
     let host = url.host_str().unwrap_or_default();
-    matches!(host, "github.com" | "meet.google.com" | "teams.microsoft.com" | "teams.live.com" | "zoom.us")
+    matches!(host, "github.com" | "calendar.google.com" | "meet.google.com" | "teams.microsoft.com" | "teams.live.com" | "zoom.us")
         || host.ends_with(".zoom.us")
 }
 
@@ -365,7 +365,211 @@ pub fn open_external(target: String) {
     let url = match target.as_str() {
         "spotify-dashboard" => "https://developer.spotify.com/dashboard",
         "github-tokens" => "https://github.com/settings/tokens/new?scopes=repo&description=Dynamic%20Island",
+        "jira-tokens" => "https://id.atlassian.com/manage-profile/security/api-tokens",
         _ => return,
     };
     crate::win::open(url);
+}
+
+// ------------------------------------------------------------------ Painel, rotina e bot
+
+#[tauri::command(async)]
+pub fn data_all() -> Value {
+    data::all()
+}
+
+#[tauri::command(async)]
+pub fn data_set(window: tauri::WebviewWindow, key: String, value: Value) -> Result<(), String> {
+    data::set(&key, value, window.label())?;
+    if key == "bot" {
+        tray::refresh(hub::app());
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn panel_open(app: tauri::AppHandle, tab: String) {
+    bot::open_panel(&app, &tab);
+}
+
+#[tauri::command(async)]
+pub fn games_open(app: tauri::AppHandle, game: String) {
+    bot::open_games(&app, &game);
+}
+
+#[tauri::command(async)]
+pub fn bot_power(app: tauri::AppHandle, on: bool) {
+    bot::power(&app, on);
+    crate::tray::refresh(&app);
+}
+
+#[tauri::command(async)]
+pub fn bot_place(place: bot::Place) {
+    bot::place(place);
+}
+
+#[tauri::command(async)]
+pub fn bot_area(x: f64, y: f64, w: f64, h: f64) {
+    bot::set_area(x, y, w, h);
+}
+
+#[tauri::command(async)]
+pub fn bot_grab() -> Option<(i32, i32)> {
+    bot::grab()
+}
+
+#[tauri::command(async)]
+pub fn bot_drag(x: i32, y: i32) {
+    bot::drag_to(x, y);
+}
+
+#[tauri::command(async)]
+pub fn bot_release() -> Value {
+    bot::release()
+}
+
+#[tauri::command(async)]
+pub fn bot_cursor() -> Option<(f64, f64)> {
+    bot::cursor()
+}
+
+#[tauri::command(async)]
+pub fn bot_watch(exe: Option<String>, heat: bool) -> bot::Watch {
+    bot::watch(exe, heat)
+}
+
+#[tauri::command(async)]
+pub fn bot_programs() -> Vec<String> {
+    bot::programs()
+}
+
+#[tauri::command(async)]
+pub fn idle_seconds() -> u64 {
+    bot::idle_seconds()
+}
+
+#[tauri::command(async)]
+pub fn open_downloads_folder() {
+    crate::win::open("shell:Downloads");
+}
+
+// ------------------------------------------------------------------ PC
+
+#[tauri::command(async)]
+pub fn pc_stats() -> Value {
+    pc::stats()
+}
+
+#[tauri::command(async)]
+pub fn pc_light() -> Value {
+    pc::light()
+}
+
+#[tauri::command(async)]
+pub fn pc_about() -> Value {
+    pc::about()
+}
+
+#[tauri::command(async)]
+pub fn background_get(kind: String) -> Option<String> {
+    pc::background(&kind)
+}
+
+/// Abre a janela de escolher imagem. Devolve false se a pessoa desistiu.
+#[tauri::command(async)]
+pub fn background_pick(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    island::set_keyboard(true);
+    let file = app.dialog().file().set_title("Imagem de fundo").add_filter("Imagens", &["jpg", "jpeg", "png", "webp", "bmp"]).blocking_pick_file();
+    island::set_keyboard(false);
+    match file.and_then(|f| f.into_path().ok()) {
+        Some(path) => pc::save_background(&path).map(|_| true),
+        None => Ok(false),
+    }
+}
+
+#[tauri::command(async)]
+pub fn pc_close_app(exe: String) -> Result<(), String> {
+    pc::close_app(&exe)
+}
+
+#[tauri::command(async)]
+pub fn pc_temp(delete: bool) -> Value {
+    pc::temp(delete)
+}
+
+#[tauri::command(async)]
+pub fn pc_empty_bin() {
+    pc::empty_bin();
+}
+
+#[tauri::command(async)]
+pub fn pc_energy() -> Value {
+    serde_json::json!({ "plans": pc::plans(), "schedule": pc::schedule_now() })
+}
+
+#[tauri::command(async)]
+pub fn pc_set_plan(plan: String) -> Result<Vec<pc::Plan>, String> {
+    pc::set_plan(&plan)
+}
+
+#[tauri::command(async)]
+pub fn pc_schedule(kind: String, minutes: u32) -> Result<Value, String> {
+    pc::schedule(&kind, minutes)
+}
+
+// ------------------------------------------------------------------ WhatsApp
+
+#[tauri::command(async)]
+pub fn whatsapp_show() {
+    whatsapp::show();
+}
+
+#[tauri::command(async)]
+pub fn whatsapp_hide() {
+    whatsapp::hide();
+}
+
+#[tauri::command(async)]
+pub fn whatsapp_reload() {
+    whatsapp::reload();
+}
+
+// ------------------------------------------------------------------ Menu radial
+
+#[tauri::command(async)]
+pub fn radial_register() -> bool {
+    radial::register()
+}
+
+#[tauri::command(async)]
+pub fn radial_is_open() -> bool {
+    radial::is_open()
+}
+
+#[tauri::command(async)]
+pub fn radial_close() {
+    radial::close();
+}
+
+#[tauri::command(async)]
+pub fn radial_run(id: String) {
+    radial::close();
+    radial::run(&id);
+}
+
+#[tauri::command(async)]
+pub fn radial_volume(up: bool) {
+    radial::volume(up);
+}
+
+#[tauri::command(async)]
+pub fn radial_windows() -> Vec<Value> {
+    radial::windows()
+}
+
+#[tauri::command(async)]
+pub fn radial_focus(id: i64) {
+    radial::close();
+    radial::focus(id);
 }

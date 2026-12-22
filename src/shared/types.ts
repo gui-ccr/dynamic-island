@@ -465,7 +465,7 @@ export interface IslandApi {
   connectSpotify(): void;
   disconnectSpotify(): void;
   /** Abre um link conhecido no navegador (lista fixa no processo principal). */
-  openExternal(target: 'spotify-dashboard' | 'github-tokens'): void;
+  openExternal(target: 'spotify-dashboard' | 'github-tokens' | 'jira-tokens'): void;
   /** Abre um link do GitHub ou de reunião (o processo principal só aceita esses domínios). */
   openUrl(url: string): void;
   /** Copia um texto para a área de transferência. */

@@ -23,8 +23,17 @@ await esbuild.build({ ...common, entryPoints: [path.join(root, 'src/renderer/mai
 await esbuild.build({ ...common, entryPoints: [path.join(root, 'src/renderer/reader.ts')], outfile: path.join(out, 'reader.js') });
 await esbuild.build({ ...common, entryPoints: [path.join(root, 'src/renderer/lyrics-card.ts')], outfile: path.join(out, 'lyrics-card.js') });
 
-for (const file of ['index.html', 'reader.html', 'lyrics.html', 'styles.css', 'reader.css', 'lyrics-card.css']) {
+for (const entry of ['panel', 'bot', 'games', 'radial']) {
+  await esbuild.build({ ...common, entryPoints: [path.join(root, `src/renderer/${entry}.ts`)], outfile: path.join(out, `${entry}.js`) });
+}
+
+for (const file of ['index.html', 'reader.html', 'lyrics.html', 'styles.css', 'theme.css', 'reader.css', 'lyrics-card.css', 'panel.html', 'panel.css', 'bot.html', 'bot.css', 'games.html', 'games.css', 'radial.html', 'radial.css']) {
   fs.copyFileSync(path.join(root, 'src/renderer', file), path.join(out, file));
 }
+
+fs.copyFileSync(
+  path.join(root, 'node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'),
+  path.join(out, 'geist.woff2')
+);
 
 console.log('build ok ->', path.relative(root, out));

@@ -1,4 +1,5 @@
-import type { Layout } from '../shared/layout';
+import { blurred } from './scene';
+import { LAYOUT, type Layout } from '../shared/layout';
 import type {
   ClaudeSession,
   ClaudeStatus,
@@ -45,6 +46,7 @@ import {
   timerDone,
   timerLeft,
   timerPanel,
+  downloadsPanel,
   timerPaused,
   upcomingMeeting,
   type InfoPeek,
@@ -56,6 +58,17 @@ import {
   timerPick,
 } from './extras';
 import { compactLyric, lyricsFor, lyricsView, setLyrics, syncedLyricsFor, tickLyrics } from './lyrics';
+import { ACCENTS, accent } from './bot-core';
+import { sortable, sorting } from './sort';
+import { initJira, jiraKey, jiraPanel, wakeJira } from './island-jira';
+import { agendaBills, billsKey, billsPanel, initBills } from './island-bills';
+import { homeKey, initHome, overview } from './island-home';
+import { gymTile, initRoutine, nextTile, routineKey } from './island-routine';
+import { native, set } from './store';
+import { showEmbed } from './embed-host';
+import { look, lookKey, onAccent, option, setLook } from './look';
+import { card, choice, closeTuning, initStage, pill, round, stage, stageKey, tabChoice } from './stage';
+import { createMorph } from './morph';
 import { initNotes, notesEditing, notesKey, notesPanel, quickNote, setNotes } from './notes';
 import { check as checkUpdate } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
@@ -69,6 +82,16 @@ type Tab =
   | 'github'
   | 'clipboard'
   | 'notes'
+  | 'routine'
+  | 'bot'
+  | 'mind'
+  | 'pc'
+  | 'radial'
+  | 'downloads'
+  | 'look'
+  | 'bills'
+  | 'jira'
+  | 'whatsapp'
   | 'shelf'
   | 'timer'
   | 'devices'
@@ -90,6 +113,7 @@ type Peek = { kind: 'notification'; item: NotificationItem } | { kind: 'claude';
 
 
 const islandEl = document.getElementById('island') as HTMLDivElement;
+const morph = createMorph(islandEl);
 const compactEl = document.getElementById('compact') as HTMLDivElement;
 const tabsEl = document.getElementById('tabs') as HTMLElement;
 const topLeftEl = document.getElementById('top-left') as HTMLDivElement;
@@ -107,32 +131,29 @@ const TABS: { id: Tab; icon: IconName; label: string; short: string }[] = [
   { id: 'media', icon: 'music', label: 'Música', short: 'Música' },
   { id: 'notifications', icon: 'bell', label: 'Notificações', short: 'Avisos' },
   { id: 'claude', icon: 'spark', label: 'Agentes do Claude', short: 'Claude' },
+  { id: 'whatsapp', icon: 'chat', label: 'WhatsApp', short: 'WhatsApp' },
   { id: 'calendar', icon: 'calendar', label: 'Agenda', short: 'Agenda' },
+  { id: 'bills', icon: 'wallet', label: 'Contas a pagar', short: 'Contas' },
+  { id: 'jira', icon: 'board', label: 'Jira', short: 'Jira' },
   { id: 'github', icon: 'git', label: 'GitHub', short: 'GitHub' },
   { id: 'clipboard', icon: 'clipboard', label: 'Área de transferência', short: 'Cópias' },
   { id: 'notes', icon: 'note', label: 'Notas', short: 'Notas' },
-  { id: 'shelf', icon: 'shelf', label: 'Arquivos e downloads', short: 'Arquivos' },
+  { id: 'routine', icon: 'routine', label: 'Rotina', short: 'Rotina' },
+  { id: 'bot', icon: 'bot', label: 'Bot', short: 'Bot' },
+  { id: 'mind', icon: 'mind', label: 'Mapa mental', short: 'Mapa' },
+  { id: 'pc', icon: 'pc', label: 'PC', short: 'PC' },
+  { id: 'shelf', icon: 'shelf', label: 'Arquivos', short: 'Arquivos' },
+  { id: 'downloads', icon: 'download', label: 'Downloads', short: 'Downloads' },
   { id: 'timer', icon: 'timer', label: 'Timer', short: 'Foco' },
   { id: 'devices', icon: 'headphones', label: 'Bateria e dispositivos', short: 'Bateria' },
   { id: 'clock', icon: 'clock', label: 'Relógio', short: 'Relógio' },
+  { id: 'radial', icon: 'radial', label: 'Menu do mouse', short: 'Menu' },
+  { id: 'look', icon: 'palette', label: 'Aparência', short: 'Aparência' },
   { id: 'settings', icon: 'settings', label: 'Configurações', short: 'Ajustes' },
 ];
 
-/** Cor que "acende" o vidro da ilha aberta, por aba. */
-const TAB_GLOW: Partial<Record<Tab, string>> = {
-  home: '#b8693a',
-  claude: '#d97757',
-  timer: '#6a4fd8',
-  notifications: '#3d6fd6',
-  calendar: '#c2453f',
-  github: '#5a6b7d',
-  clipboard: '#2f8fb0',
-  notes: '#c99a2e',
-  shelf: '#4e7d5b',
-  devices: '#2e9e6a',
-  clock: '#7a6a58',
-  settings: '#6b6560',
-};
+/** Telas do painel grande, mostradas dentro da ilha. */
+const EMBED = new Set<Tab>(['routine', 'bot', 'mind', 'pc', 'radial']);
 
 const CLAUDE_LABEL: Record<ClaudeStatus, string> = {
   working: 'Trabalhando',
@@ -156,6 +177,7 @@ const app = {
   clipboard: [] as ClipboardItem[],
   tab: 'clock' as Tab,
   tabChosen: false,
+  openTo: null as Tab | null,
   peek: null as Peek | null,
   copiedId: null as string | null,
   /** Notificações abertas (texto inteiro). */
@@ -207,7 +229,9 @@ const lyricsOn = () => settings().lyrics?.enabled === true;
 const compactLyricOn = () => lyricsOn() && settings().lyrics?.compact === true && syncedLyricsFor(app.track?.key) !== null;
 const uiScale = () => {
   const scale = settings().ui?.scale ?? 1;
-  return scale >= 0.7 && scale <= 1.5 ? scale : 1;
+  const wanted = scale >= 0.7 && scale <= 1.5 ? scale : 1;
+  // Tela pequena: encolhe para caber (a mesma conta de place() em island.rs).
+  return Math.min(wanted, screen.width / LAYOUT.windowWidth, screen.height / LAYOUT.windowHeight);
 };
 const thumbFor = (track: Track | null) => (track ? app.thumbs.get(track.key) : undefined);
 const playing = () => app.track?.status === 'Playing';
@@ -233,6 +257,7 @@ function visibleTabs(): Tab[] {
     if (id === 'calendar') return modules.calendar;
     if (id === 'github') return modules.github;
     if (id === 'shelf') return modules.shelf;
+    if (id === 'downloads') return modules.downloads !== false;
     if (id === 'devices') return modules.devices;
     return true;
   });
@@ -299,15 +324,21 @@ function sizes(): { visual: Size; hit: IslandSizes } {
   // Personalizar: tamanho da ilha. A faixa de tela cheia não muda.
   const k = view === 'hidden' ? 1 : uiScale();
   const compact: Size = { width: base.width * k, height: base.height * k };
-  const expanded: Size = { width: layout.expanded.width * uiScale(), height: layout.expanded.height * uiScale() };
-  const visual = app.state.expanded ? layout.expanded : view === 'hidden' ? { width: 160, height: 0 } : base;
+  const open: Size = { width: layout.expanded.width, height: app.quick ? layout.expandedQuick : layout.expanded.height };
+  const expanded: Size = { width: open.width * uiScale(), height: open.height * uiScale() };
+  const visual = app.state.expanded ? open : view === 'hidden' ? { width: 160, height: 0 } : base;
   return { visual, hit: { compact, expanded } };
 }
 
 function renderShell(): void {
   const { visual, hit } = sizes();
-  islandEl.style.setProperty('--w', `${visual.width}px`);
-  islandEl.style.setProperty('--h', `${visual.height}px`);
+  morph({ w: visual.width, h: visual.height, r: app.state.expanded ? 34 : 14 });
+  if (!app.state.expanded) {
+    islandEl.style.setProperty('--cw', `${visual.width}px`);
+    islandEl.style.setProperty('--ch', `${visual.height}px`);
+  }
+
+  if (app.state.expanded) islandEl.style.setProperty('--ex-h', `${visual.height}px`);
 
   const hitKey = JSON.stringify(hit);
   if (hitKey !== lastSizes) {
@@ -326,39 +357,61 @@ function renderShell(): void {
   applyTheme();
 }
 
+/** Capa que está (ou estará) no fundo desfocado. */
+let artBgFrom: string | undefined;
+
 function applyTheme(): void {
   // Vidro da ilha aberta: brilho na cor da aba (na música e no início, a cor da capa).
   const tab = currentTab();
   islandEl.dataset.tab = tab;
   const cover = app.accent && hasMedia() ? css(withLightness(app.accent, 0.42)) : null;
-  const glow = tab === 'media' ? (cover ?? '#5b5b66') : (TAB_GLOW[tab] ?? '#6b6560');
+  const glow = tab === 'media' ? (cover ?? '#5b5b66') : accent();
   islandEl.style.setProperty('--glow', glow);
 
   let theme: MediaTheme | 'none' = mediaInFocus() ? settings().mediaTheme : 'none';
   if (theme === 'spotify' && app.track?.source && app.track.source !== 'Spotify') theme = 'artwork';
   islandEl.dataset.skin = theme;
 
-  let accent = '#ffffff';
+  // A cor do tema é a mesma do painel grande e do bot.
+  islandEl.style.setProperty('--acc', accent());
+  islandEl.style.setProperty('--on-acc', onAccent());
+  const style = look();
+  islandEl.dataset.bar = style.bar;
+  islandEl.dataset.back = style.back;
+  islandEl.dataset.cards = style.cards;
+  islandEl.dataset.closed = style.closed;
+  islandEl.classList.toggle('soft', style.corners === 'soft');
+  islandEl.classList.toggle('names', style.names);
+  islandEl.classList.toggle('still', !style.motion);
+  let color = '#ffffff';
   let tint = '#000000';
   if (theme === 'spotify') {
-    accent = '#1ed760';
+    color = '#1ed760';
   } else if (app.accent && hasMedia()) {
-    accent = css(withLightness(app.accent, 0.62));
+    color = css(withLightness(app.accent, 0.62));
     tint = css(withLightness(app.accent, 0.16));
   }
-  islandEl.style.setProperty('--accent', accent);
+  islandEl.style.setProperty('--accent', color);
   islandEl.style.setProperty('--art-tint', tint);
   // Tema "cor da capa": a cor principal da capa, escura o bastante para o texto branco
   // (mesma luminosidade do verde do tema Spotify). Sem capa, fica preto.
   if (theme === 'color') {
-    const color = app.accent && hasMedia() ? app.accent : null;
-    islandEl.style.setProperty('--cover-top', color ? css(withLightness(color, 0.26)) : '#000');
-    islandEl.style.setProperty('--cover-mid', color ? css(withLightness(color, 0.2)) : '#000');
+    const cover = app.accent && hasMedia() ? app.accent : null;
+    islandEl.style.setProperty('--cover-top', cover ? css(withLightness(cover, 0.26)) : '#000');
+    islandEl.style.setProperty('--cover-mid', cover ? css(withLightness(cover, 0.2)) : '#000');
   }
 
   const src = theme === 'artwork' ? thumbFor(app.track) : undefined;
-  if (src && artBgEl.getAttribute('src') !== src) artBgEl.src = src;
-  if (!src && artBgEl.hasAttribute('src')) artBgEl.removeAttribute('src');
+  if (src !== artBgFrom) {
+    artBgFrom = src;
+    if (!src) artBgEl.removeAttribute('src');
+    else
+      void blurred(src, 9, 160, 1.5)
+        .catch(() => src)
+        .then((url) => {
+          if (artBgFrom === src) artBgEl.src = url;
+        });
+  }
 }
 
 async function updateAccent(): Promise<void> {
@@ -618,11 +671,12 @@ function peekContent(peek: Peek): HTMLElement {
 // ------------------------------------------------------------------ Expandida
 
 function renderExpanded(): void {
+  if (sorting()) return;
   const tab = currentTab();
 
   // Barra de abas e botões do topo: só recria quando algo neles muda. Recriar sem
   // necessidade troca o botão debaixo do mouse e o clique se perde.
-  const tabsKey = `${visibleTabs().join(',')}|${tab}|${app.unseen}`;
+  const tabsKey = `${visibleTabs().join(',')}|${tab}|${app.unseen}|${look().names}`;
   if (tabsKey !== lastTabsKey) {
     lastTabsKey = tabsKey;
     replace(
@@ -640,11 +694,20 @@ function renderExpanded(): void {
         },
         icon(meta.icon),
         // A aba ativa vira uma pílula com o nome, como nas fotos de referência.
-        id === tab && h('span', { class: 'tab-label', text: meta.short }),
+        (id === tab || look().names) && h('span', { class: 'tab-label', text: meta.short }),
         badge > 0 && h('span', { class: 'badge', text: String(badge) })
       );
     })
     );
+    sortable({
+      items: [...tabsEl.querySelectorAll<HTMLElement>('.tab')],
+      done: (order) => {
+        const shown = visibleTabs();
+        const next = order.map((i) => shown[i]);
+        // As escondidas ficam onde estavam; as visíveis ocupam os lugares na ordem nova.
+        setUi({ tabOrder: orderedTabs().map((id) => (shown.includes(id) ? (next.shift() as Tab) : id)) });
+      },
+    });
     // Aba ativa visível na barra (rola só a barra; scrollIntoView rolaria a ilha inteira).
     const active = tabsEl.querySelector<HTMLElement>('.tab.active');
     if (active) {
@@ -716,8 +779,9 @@ function renderExpanded(): void {
   // Notas: a própria chave da aba ignora o texto que está sendo digitado.
   // (A barra rápida abrindo/fechando sempre redesenha: ela pede o teclado ao abrir.)
   const quickChanged = !lastPanelKey.startsWith(`${app.quick}|`);
-  if (app.keyboard && !quickChanged && ['claude', 'settings', 'timer', 'calendar', 'github'].includes(tab)) return;
-  const key = `${app.quick}|${panelKey(tab)}`;
+  if (app.keyboard && !quickChanged && ['claude', 'settings', 'timer', 'calendar', 'github', 'jira'].includes(tab)) return;
+  showEmbed(app.state.expanded && !app.quick && EMBED.has(tab) ? tab : null);
+  const key = `${app.quick}|${panelKey(tab)}|${stageKey()}|${lookKey()}`;
   if (key === lastPanelKey) return;
   const sameTab = lastPanelKey.startsWith(`${app.quick}|${tab}|`);
   const scroller = panelEl.querySelector<HTMLElement>('.scroll, .cb-grid, .settings');
@@ -728,7 +792,8 @@ function renderExpanded(): void {
   const next = panelEl.querySelector<HTMLElement>('.scroll, .cb-grid, .settings');
   if (next && scrollTop) next.scrollTop = scrollTop;
   // Mesma aba redesenhada: sem animação de entrada de novo (as infinitas continuam).
-  if (sameTab) {
+  // Pronta com a ilha fechada: também sem entrada, abrir já é a animação.
+  if (sameTab || !app.state.expanded) {
     panelEl
       .getAnimations({ subtree: true })
       .filter((a) => a.effect?.getTiming().iterations !== Infinity)
@@ -745,7 +810,7 @@ function panelKey(tab: Tab): string {
   switch (tab) {
     case 'home': {
       const s = homeSession();
-      return `home|${app.track?.key}|${app.track?.status}|${thumbFor(app.track) ? 1 : 0}|${s && `${s.id}:${s.status}:${s.activity}:${s.startedAt}`}|${timerActive()}|${timerDone()}|${timerPaused()}|${app.claude.length}`;
+      return `home|${app.track?.key}|${app.track?.status}|${thumbFor(app.track) ? 1 : 0}|${s && `${s.id}:${s.status}:${s.activity}:${s.startedAt}`}|${timerActive()}|${timerDone()}|${timerPaused()}|${app.claude.length}|${routineKey()}|${homeKey()}|${app.notifications.slice(0, 2).map((n) => n.id).join(',')}`;
     }
     case 'media':
       return `media|${app.track?.key}|${app.track?.status}|${thumbFor(app.track) ? 1 : 0}|${JSON.stringify(
@@ -768,13 +833,29 @@ function panelKey(tab: Tab): string {
     case 'devices':
       return `devices|${JSON.stringify(extra.devices)}|${JSON.stringify(extra.battery)}|${JSON.stringify(extra.privacy)}`;
     case 'calendar':
-      return `calendar|${extra.calendarState}|${JSON.stringify(extra.calendar)}|${Math.floor(Date.now() / 60_000)}`;
+      return `calendar|${extra.calendarState}|${JSON.stringify(extra.calendar)}|${Math.floor(Date.now() / 60_000)}|${billsKey()}`;
+    case 'bills':
+      return `bills|${billsKey()}`;
+    case 'jira':
+      return `jira|${jiraKey()}`;
+    case 'whatsapp':
+      return 'whatsapp';
     case 'github':
       return `github|${extra.githubState}|${JSON.stringify(extra.github)}`;
     case 'shelf':
       return `shelf|${extra.shelf.map((i) => i.id).join(',')}|${extra.dragging}|${JSON.stringify(extra.downloads)}|${extra.recentDownloads.length}`;
     case 'notes':
       return `notes|${notesKey()}`;
+    case 'downloads':
+      return `downloads|${JSON.stringify([extra.downloads, extra.recentDownloads])}`;
+    case 'look':
+      return `look|${accent()}|${JSON.stringify(app.settings)}`;
+    case 'routine':
+    case 'bot':
+    case 'mind':
+    case 'pc':
+    case 'radial':
+      return tab;
   }
 }
 
@@ -799,17 +880,35 @@ function buildPanel(tab: Tab): HTMLElement {
     case 'devices':
       return devicesPanel();
     case 'calendar':
-      return calendarPanel();
+      return h('div', { class: 'ag' }, calendarPanel(), agendaBills());
+    case 'bills':
+      return billsPanel();
+    case 'jira':
+      return jiraPanel();
+    case 'whatsapp':
+      return whatsappPanel();
     case 'github':
       return githubPanel();
     case 'shelf':
       return shelfPanel();
     case 'notes':
       return notesPanel();
+    case 'downloads':
+      return downloadsPanel();
+    case 'look':
+      return lookPanel();
+    case 'routine':
+    case 'bot':
+    case 'mind':
+    case 'pc':
+    case 'radial':
+      // O quadro com a tela fica por cima (embed-host.ts).
+      return h('div');
   }
 }
 
 function selectTab(tab: Tab): void {
+  closeTuning();
   if (app.quick) {
     app.quick = false;
     releaseKeyboard();
@@ -883,19 +982,8 @@ function empty(name: IconName, title: string, ...detail: Child[]): HTMLElement {
   return h('div', { class: 'empty' }, icon(name), h('strong', { text: title }), h('span', {}, ...detail));
 }
 
-function head(title: string, count: number, action?: { label: string; run: () => void }): HTMLElement {
-  return h(
-    'div',
-    { class: 'head' },
-    h('h3', {}, title, count > 0 && h('span', { class: 'count', text: String(count) })),
-    action &&
-      count > 0 &&
-      h('button', { class: 'link-btn', text: action.label, attrs: { type: 'button' }, on: { click: action.run } })
-  );
-}
-
 // ------------------------------------------------------------------ Início
-// Três cards lado a lado: Claude, música (ou relógio) e foco. Clique no card abre a aba.
+// Grade de cartões: relógio e Claude, música no meio, foco e treino. Clique no cartão abre a aba.
 
 /** Olhos brilhantes (o "rosto" da ilha, como nas fotos de referência). */
 function eyes(className = ''): HTMLElement {
@@ -953,8 +1041,8 @@ function homePanel(): HTMLElement {
   );
 
   const track = hasMedia() ? app.track : null;
-  const center = track
-    ? homeCard(
+  const media = track
+    && homeCard(
         'hc-media',
         'media',
         art('hc-art'),
@@ -970,17 +1058,7 @@ function homePanel(): HTMLElement {
           roundButton(playing() ? 'pause' : 'play', playing() ? 'Pausar' : 'Tocar', () => api.mediaCommand('toggle'))
         )
       )
-    : homeCard(
-        'hc-clock',
-        'clock',
-        h('div', { class: 'hc-label js-longdate', text: fmt.longDate() }),
-        h('div', { class: 'hc-foot' },
-          h('div', { class: 'hc-info' },
-            h('div', { class: 'hc-title hc-time js-time', text: fmt.clockTime() }),
-            h('div', { class: 'hc-sub js-greeting', text: clockGreeting(messageContext()) })
-          )
-        )
-      );
+    ;
 
   const active = timerActive();
   const state = timerDone() ? 'Acabou!' : !active ? 'Pronto' : timerPaused() ? 'Pausado' : 'Rodando';
@@ -1005,7 +1083,15 @@ function homePanel(): HTMLElement {
     )
   );
 
-  return h('div', { class: 'home' }, claude, center, focus);
+  // Sem música, o próximo lembrete entra no lugar dela.
+  return overview({
+    clock: fmt.clockTime(),
+    date: fmt.longDate(),
+    greeting: clockGreeting(messageContext()),
+    tiles: [media || nextTile(), claude, focus, gymTile()],
+    notices: app.notifications.map((n) => ({ app: n.app, title: n.title, when: fmt.relative(n.time) })),
+    openNotices: () => selectTab('notifications'),
+  });
 }
 
 // Música
@@ -1113,85 +1199,62 @@ function volumeControl(): HTMLElement {
 
 function mediaPanel(): HTMLElement {
   const track = app.track;
-  if (!track) return empty('music', 'Nada tocando', 'Dê play no Spotify, YouTube ou outro app para ver aqui.');
+  const s = settings();
+  const lyricsSettings = s.lyrics ?? { enabled: true, compact: true, expanded: true };
+  const options = [
+    tabChoice('media', 'art', 'Capa', [['cover', 'Capa grande'], ['vinyl', 'Disco girando'], ['small', 'Só o som']], 'cover'),
+    choice('Tocar de', [['any', 'Qualquer app'], ['spotify', 'Só Spotify']], s.mediaSource ?? 'any', (mediaSource) => api.updateSettings({ mediaSource: mediaSource as 'any' | 'spotify' })),
+    choice<MediaTheme>('Fundo com música', [['spotify', 'Verde'], ['artwork', 'Capa desfocada'], ['color', 'Cor da capa'], ['black', 'Preto']], s.mediaTheme, (mediaTheme) => api.updateSettings({ mediaTheme })),
+    choice('Letra', [[true, 'Ligada'], [false, 'Desligada']], lyricsSettings.enabled, (enabled) => api.updateSettings({ lyrics: { ...lyricsSettings, enabled } })),
+    choice('Letra com a ilha fechada', [[true, 'Mostrar'], [false, 'Esconder']], lyricsSettings.compact, (compact) => api.updateSettings({ lyrics: { ...lyricsSettings, compact } })),
+  ];
+  if (!track) {
+    return stage({ tab: 'media', kick: 'Tocando agora', title: 'Música', options, main: [empty('music', 'Nada tocando', 'Dê play no Spotify, YouTube ou outro app para ver aqui.')] });
+  }
   const lyrics = lyricsOn() ? lyricsFor(track.key) : null;
-  const showLyrics = lyrics !== null && (app.lyricsView ?? settings().lyrics?.expanded === true);
   const source = track.source || 'Spotify';
-  const lyricsButtons = lyricsOn() &&
-    h(
-      'div',
-      { class: 'm-tools' },
-      lyrics &&
-        h(
-          'button',
-          {
-            class: `icon-btn${showLyrics ? ' active' : ''}`,
-            title: showLyrics ? 'Mostrar capa' : 'Mostrar letra',
-            attrs: { type: 'button', 'aria-pressed': String(showLyrics) },
-            on: { click: () => { app.lyricsView = !showLyrics; render(); } },
-          },
-          icon('lyrics')
-        ),
-      h(
-        'button',
-        {
-          class: 'icon-btn',
-          title: 'Abrir a letra num card separado',
-          attrs: { type: 'button' },
-          on: { click: () => api.toggleLyricsCard() },
-        },
-        icon('window')
-      )
-    );
-
-  const { showNext, showPlaylist } = settings().spotify;
+  const { showNext, showPlaylist } = s.spotify;
   const extras = app.spotifyExtras;
-  const context = showPlaylist ? extras?.context : null;
-  const next = showNext && app.track?.source === 'Spotify' ? extras?.next : null;
+  const context = showPlaylist && source === 'Spotify' ? extras?.context : null;
+  const next = showNext && source === 'Spotify' ? extras?.next : null;
+  const style = option('media', 'art', 'cover');
 
-  const left = showLyrics && lyrics ? lyricsView(lyrics) : art('m-art');
-  return h(
-    'div',
-    { class: `media${showLyrics ? ' with-lyrics' : ''}` },
-    left,
-    h(
-      'div',
-      { class: 'm-info' },
+  return stage({
+    tab: 'media',
+    kick: context ? `${source} · ${context}` : source,
+    title: 'Música',
+    options,
+    actions: lyricsOn() ? [round('window', 'Abrir a letra num card separado', () => api.toggleLyricsCard())] : [],
+    main: [
       h(
         'div',
-        { class: 'm-source' },
-        h('span', { class: `m-dot${source === 'Spotify' ? '' : ' other'}` }),
-        source,
-        source === 'Spotify' && context && h('span', { class: 'm-context', text: `· ${context}`, title: context }),
-        lyricsButtons
+        { class: `mu ${style}` },
+        h(
+          'div',
+          { class: 'mu-cover' },
+          art('m-art'),
+          h('div', { class: 'mu-name' }, h('b', { text: track.title, title: track.title }), h('span', { text: track.artist, title: track.artist }))
+        ),
+        h(
+          'div',
+          { class: 'mu-play' },
+          h('div', { class: 'm-progress' }, h('div', { class: 'm-fill js-fill' })),
+          h('div', { class: 'm-times' }, h('span', { class: 'js-position', text: fmt.duration(position()) }), h('span', { text: fmt.duration(track.duration) })),
+          h('div', { class: 'm-controls' }, mediaButton('prev', 'Faixa anterior', 'prev'), mediaButton(playing() ? 'pause' : 'play', playing() ? 'Pausar' : 'Tocar', 'toggle', 'primary'), mediaButton('next', 'Próxima faixa', 'next'), volumeControl())
+        )
       ),
-      h('div', { class: 'm-title', text: track.title, title: track.title }),
-      h('div', { class: 'm-artist', text: track.artist, title: track.artist }),
-      h('div', { class: 'm-progress' }, h('div', { class: 'm-fill js-fill' })),
+    ],
+    side: [
       h(
         'div',
-        { class: 'm-times' },
-        h('span', { class: 'js-position', text: fmt.duration(position()) }),
-        h('span', { text: fmt.duration(track.duration) })
+        { class: 'st-card dark grow mu-lyrics' },
+        h('small', { text: 'Letra' }),
+        lyrics ? lyricsView(lyrics) : h('p', { text: lyricsOn() ? 'Não achei a letra desta faixa.' : 'A letra está desligada. Ligue na engrenagem.' })
       ),
-      h(
-        'div',
-        { class: 'm-controls' },
-        mediaButton('prev', 'Faixa anterior', 'prev'),
-        mediaButton(playing() ? 'pause' : 'play', playing() ? 'Pausar' : 'Tocar', 'toggle', 'primary'),
-        mediaButton('next', 'Próxima faixa', 'next'),
-        volumeControl(),
-        next &&
-          h(
-            'div',
-            { class: 'm-next', title: `A seguir: ${next.title} · ${next.artist}` },
-            h('span', { class: 'm-next-label', text: 'A seguir' }),
-            h('span', { class: 'm-next-title', text: next.title }),
-            h('span', { class: 'm-next-artist', text: next.artist })
-          )
-      )
-    )
-  );
+      next && card('light', 'A seguir', h('b', { text: next.title }), h('span', { text: next.artist })),
+      card('lime', track.album && track.album !== track.title ? 'Álbum' : 'Tocando em', h('b', { text: track.album && track.album !== track.title ? track.album : source })),
+    ],
+  });
 }
 
 // Notificações
@@ -1203,42 +1266,56 @@ function notificationIcon(item: NotificationItem, className: string): HTMLElemen
 }
 
 function notificationsPanel(): HTMLElement {
-  if (!app.notifications.length) {
-    return empty('bell', 'Nenhuma notificação', 'As novas do WhatsApp, Discord e outros apps aparecem aqui.');
-  }
-  return h(
-    'div',
-    { class: 'list-panel' },
-    head('Notificações', app.notifications.length, { label: 'Limpar', run: () => api.clearNotifications() }),
-    h(
-      'div',
-      { class: 'scroll' },
-      ...app.notifications.map((item) =>
-        h(
-          'div',
-          {
-            class: `n-card kind-${item.kind}${app.openNotifications.has(item.id) ? ' open' : ''}`,
-            title: app.openNotifications.has(item.id) ? 'Clique para recolher' : 'Clique para ver tudo',
-            attrs: { role: 'button', tabindex: '0', 'aria-expanded': String(app.openNotifications.has(item.id)) },
-            on: { click: () => toggleNotification(item.id) },
-          },
-          h('div', { class: 'n-icon-wrap' }, notificationIcon(item, 'n-icon')),
-          h(
+  const s = settings();
+  const list = app.notifications;
+  const apps = new Map<string, number>();
+  for (const n of list) apps.set(n.app, (apps.get(n.app) ?? 0) + 1);
+  const size = option('notifications', 'size', 'normal');
+  return stage({
+    tab: 'notifications',
+    kick: 'Do Windows',
+    title: 'Avisos',
+    count: list.length,
+    options: [
+      tabChoice('notifications', 'size', 'Tamanho', [['compact', 'Compacto'], ['normal', 'Normal']], 'normal'),
+      choice('Prévia quando chega um aviso', [[true, 'Mostrar'], [false, 'Não mostrar']], s.peek, (peek) => api.updateSettings({ peek })),
+      choice('Modo foco', [[true, 'Ligado'], [false, 'Desligado']], focusOn(), (focus) => api.updateSettings({ focus })),
+    ],
+    actions: list.length ? [pill('Limpar tudo', false, () => api.clearNotifications())] : [],
+    main: [
+      list.length
+        ? h(
             'div',
-            { class: 'n-main' },
-            h(
-              'div',
-              { class: 'n-head' },
-              h('span', { class: 'n-app', text: item.app }),
-              h('span', { class: 'n-time', text: fmt.relative(item.time), attrs: { 'data-time': String(item.time) } })
-            ),
-            item.title && h('div', { class: 'n-title', text: item.title }),
-            item.body && h('div', { class: 'n-text', text: item.body })
+            { class: `scroll nf ${size}` },
+            ...list.map((item) => {
+              const open = app.openNotifications.has(item.id);
+              return h(
+                'div',
+                {
+                  class: `n-card kind-${item.kind}${open ? ' open' : ''}`,
+                  title: open ? 'Clique para recolher' : 'Clique para ver tudo',
+                  attrs: { role: 'button', tabindex: '0', 'aria-expanded': String(open) },
+                  on: { click: () => toggleNotification(item.id) },
+                },
+                h('div', { class: 'n-icon-wrap' }, notificationIcon(item, 'n-icon')),
+                h(
+                  'div',
+                  { class: 'n-main' },
+                  h('div', { class: 'n-head' }, h('span', { class: 'n-app', text: item.app }), h('span', { class: 'n-time', text: fmt.relative(item.time), attrs: { 'data-time': String(item.time) } })),
+                  item.title && h('div', { class: 'n-title', text: item.title }),
+                  item.body && h('div', { class: 'n-text', text: item.body })
+                )
+              );
+            })
           )
-        )
-      )
-    )
-  );
+        : empty('bell', 'Nenhum aviso', 'Os novos do WhatsApp, Discord e outros apps aparecem aqui.'),
+    ],
+    side: [
+      card('lime', 'Guardados aqui', h('b', { class: 'big', text: String(list.length) })),
+      apps.size > 0 && h('div', { class: 'st-card dark grow' }, h('small', { text: 'De onde vieram' }), ...[...apps].sort((a, b) => b[1] - a[1]).map(([name, n]) => h('div', { class: 'st-line' }, h('span', { text: name }), h('b', { text: String(n) })))),
+      card('light', 'Modo foco', h('b', { text: focusOn() ? 'Ligado' : 'Desligado' }), h('button', { class: 'st-btn', text: focusOn() ? 'Voltar a avisar' : 'Silenciar avisos', attrs: { type: 'button' }, on: { click: () => api.updateSettings({ focus: !focusOn() }) } })),
+    ],
+  });
 }
 
 // Claude
@@ -1553,6 +1630,29 @@ function claudeFormPanel(): HTMLElement {
 }
 
 function claudePanel(): HTMLElement {
+  const all = app.claude;
+  const count = (status: ClaudeStatus) => all.filter((s) => s.status === status).length;
+  const wait = settings().claudeReplyWait;
+  return stage({
+    tab: 'claude',
+    kick: 'Claude Code',
+    title: 'Agentes',
+    count: all.length,
+    options: [
+      choice('Esperar sua resposta pela ilha', [[0, 'Não'], [30, '30 s'], [120, '2 min'], [300, '5 min'], [600, '10 min']], wait, (claudeReplyWait) => api.updateSettings({ claudeReplyWait })),
+      choice('Claude Code', [[true, 'Conectado'], [false, 'Desconectado']], app.claudeHooks, (on) => on !== app.claudeHooks && api.connectClaude(on)),
+    ],
+    actions: app.claudeForm ? [] : [pill('+ Nova sessão', true, openClaudeForm)],
+    main: [claudeContent()],
+    side: [
+      card('lime', 'Trabalhando', h('b', { class: 'big', text: String(count('working')) })),
+      card('light', 'Esperando você', h('b', { class: 'big', text: String(all.filter((s) => s.pending || s.status === 'waiting').length) })),
+      card('dark grow', 'Concluídos', h('b', { class: 'big', text: String(count('done')) }), h('span', { text: app.claudeHooks ? 'Dá para responder por aqui quando um agente parar.' : 'Conecte ao Claude Code na engrenagem para responder por aqui.' })),
+    ],
+  });
+}
+
+function claudeContent(): HTMLElement {
   if (app.claudeForm) return claudeFormPanel();
   if (!app.claude.length) {
     return h(
@@ -1575,31 +1675,20 @@ function claudePanel(): HTMLElement {
           )
     );
   }
-  const waiting = app.claude.filter((s) => s.pending || s.status === 'waiting').length;
   if (app.claude.length === 1 && app.claudeHooks) {
+    const [only] = app.claude;
     return h(
       'div',
       { class: 'list-panel' },
-      claudeHero(app.claude[0]),
-      h(
-        'div',
-        { class: 'ch-links' },
-        app.claude[0].status !== 'working' &&
-          !app.claude[0].pending &&
-          h('button', { class: 'link-btn', text: 'Remover', attrs: { type: 'button' }, on: { click: () => api.dismissClaude(app.claude[0].id) } }),
-        h('button', { class: 'link-btn', text: '+ Nova sessão', attrs: { type: 'button' }, on: { click: openClaudeForm } })
-      )
+      claudeHero(only),
+      only.status !== 'working' &&
+        !only.pending &&
+        h('button', { class: 'link-btn', text: 'Remover', attrs: { type: 'button' }, on: { click: () => api.dismissClaude(only.id) } })
     );
   }
   return h(
     'div',
     { class: 'list-panel' },
-    h(
-      'div',
-      { class: 'head' },
-      h('h3', {}, waiting ? `Agentes do Claude · ${waiting} esperando você` : 'Agentes do Claude', h('span', { class: 'count', text: String(app.claude.length) })),
-      h('button', { class: 'link-btn', text: '+ Nova sessão', attrs: { type: 'button' }, on: { click: openClaudeForm } })
-    ),
     h(
       'div',
       { class: 'scroll' },
@@ -1633,18 +1722,27 @@ function copyItem(id: string): void {
   render();
 }
 
+let clipKind: 'all' | 'text' | 'image' = 'all';
+
 function clipboardPanel(): HTMLElement {
-  if (!app.clipboard.length) {
-    return empty('clipboard', 'Nada copiado ainda', 'Textos e imagens que você copiar aparecem aqui. Clique para copiar de novo.');
-  }
-  return h(
-    'div',
-    { class: 'list-panel' },
-    head('Área de transferência', app.clipboard.length, { label: 'Limpar', run: () => api.clearClipboard() }),
-    h(
+  const all = app.clipboard;
+  const images = all.filter((c) => c.kind === 'image').length;
+  const shown = all.filter((c) => clipKind === 'all' || (clipKind === 'image') === (c.kind === 'image'));
+  const filter = (kind: typeof clipKind, text: string, n: number) =>
+    h('button', { class: `st-line${clipKind === kind ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(clipKind === kind) }, on: { click: () => { clipKind = kind; lastPanelKey = ''; render(); } } }, h('span', { text }), h('b', { text: String(n) }));
+  return stage({
+    tab: 'clipboard',
+    kick: 'Área de transferência',
+    title: 'Cópias',
+    count: all.length,
+    options: [tabChoice('clipboard', 'cols', 'Colunas', [[2, '2'], [3, '3'], [4, '4']], 3)],
+    actions: all.length ? [pill('Limpar tudo', false, () => api.clearClipboard())] : [],
+    main: [
+      shown.length
+        ? h(
       'div',
-      { class: 'cb-grid' },
-      ...app.clipboard.map((item) =>
+      { class: `cb-grid cols-${option('clipboard', 'cols', 3)}` },
+      ...shown.map((item) =>
         h(
           'div',
           {
@@ -1681,7 +1779,13 @@ function clipboardPanel(): HTMLElement {
         )
       )
     )
-  );
+        : empty('clipboard', 'Nada copiado ainda', 'Textos e imagens que você copiar aparecem aqui. Clique para copiar de novo.'),
+    ],
+    side: [
+      card('lime', 'Para colar de novo', h('b', { text: 'Clique na cópia' }), h('span', { text: 'Depois é só usar Ctrl + V.' })),
+      h('div', { class: 'st-card dark grow' }, h('small', { text: 'Mostrar' }), filter('all', 'Tudo', all.length), filter('text', 'Textos', all.length - images), filter('image', 'Imagens', images)),
+    ],
+  });
 }
 
 // Relógio
@@ -1698,19 +1802,28 @@ function messageContext(now = new Date()): MessageContext {
 
 function clockPanel(): HTMLElement {
   const ctx = messageContext();
-  return h(
-    'div',
-    { class: 'clock' },
-    h('div', { class: 'k-greet js-greeting', text: clockGreeting(ctx) }),
-    h(
-      'div',
-      { class: 'k-time' },
-      h('span', { class: 'js-time', text: fmt.clockTime() }),
-      h('span', { class: 'k-sec js-seconds', text: fmt.seconds() })
-    ),
-    h('div', { class: 'k-date js-longdate', text: fmt.longDate() }),
-    h('div', { class: 'k-message js-message', text: clockMessage(ctx) })
-  );
+  const size = option('clock', 'size', 'big');
+  return stage({
+    tab: 'clock',
+    kick: fmt.longDate(),
+    title: 'Relógio',
+    options: [
+      tabChoice('clock', 'size', 'Tamanho', [['small', 'Pequeno'], ['big', 'Grande'], ['huge', 'Gigante']], 'big'),
+      tabChoice('clock', 'place', 'Posição', [['left', 'Esquerda'], ['center', 'Centro']], 'center'),
+      tabChoice('clock', 'seconds', 'Segundos', [[true, 'Mostrar'], [false, 'Esconder']], true),
+      tabChoice('clock', 'words', 'Frase', [[true, 'Mostrar'], [false, 'Esconder']], true),
+    ],
+    main: [
+      h(
+        'div',
+        { class: `clock ${size} ${option('clock', 'place', 'center')}` },
+        h('div', { class: 'k-greet js-greeting', text: clockGreeting(ctx) }),
+        h('div', { class: 'k-time' }, h('span', { class: 'js-time', text: fmt.clockTime() }), option('clock', 'seconds', true) && h('span', { class: 'k-sec js-seconds', text: fmt.seconds() })),
+        h('div', { class: 'k-date js-longdate', text: fmt.longDate() }),
+        option('clock', 'words', true) && h('div', { class: 'k-message js-message', text: clockMessage(ctx) })
+      ),
+    ],
+  });
 }
 
 // Configurações
@@ -1874,19 +1987,18 @@ function section(id: string, iconName: IconName, title: string, ...rows: Child[]
   return h(
     'section',
     { class: 's-section', attrs: { id: `s-${id}` } },
-    h('div', { class: 's-section-title' }, icon(iconName), title),
+    h('div', { class: 's-section-title' }, h('i', {}, icon(iconName)), h('b', { text: title })),
     h('div', { class: 's-section-body' }, ...rows)
   );
 }
 
-const SETTINGS_SECTIONS: [string, string][] = [
-  ['geral', 'Geral'],
-  ['personalizar', 'Personalizar'],
-  ['musica', 'Música'],
-  ['claude', 'Claude'],
-  ['avisos', 'Avisos e foco'],
-  ['produtividade', 'Produtividade'],
-  ['dispositivos', 'Dispositivos'],
+const SETTINGS_SECTIONS: [string, string, IconName][] = [
+  ['geral', 'Geral', 'settings'],
+  ['musica', 'Música', 'music'],
+  ['claude', 'Claude', 'spark'],
+  ['avisos', 'Avisos e foco', 'bell'],
+  ['produtividade', 'Produtividade', 'calendar'],
+  ['dispositivos', 'Dispositivos', 'headphones'],
 ];
 
 /** "CommandOrControl+Shift+Space" -> "Ctrl + Shift + Espaço" */
@@ -1962,45 +2074,97 @@ const UPDATE_LABEL: Record<typeof app.update, string> = {
 };
 
 /** Personalizar: ordem e visibilidade das abas. */
-function tabsEditor(s: Settings, update: (patch: SettingsPatch) => void): HTMLElement {
-  const order = orderedTabs().filter((id) => id !== 'settings');
-  const hidden = s.ui?.hiddenTabs ?? [];
-  const ui = (patch: Partial<NonNullable<Settings['ui']>>) =>
-    update({ ui: { scale: uiScale(), topOffset: s.ui?.topOffset ?? 0, tabOrder: order, hiddenTabs: hidden, ...patch } });
+/** Ordem e quais abas aparecem. */
+function tabsEditor(): HTMLElement {
+  const order = orderedTabs();
+  const hidden = settings().ui?.hiddenTabs ?? [];
   const move = (index: number, delta: number) => {
     const next = [...order];
     const [item] = next.splice(index, 1);
     next.splice(Math.max(0, Math.min(next.length, index + delta)), 0, item);
-    ui({ tabOrder: next });
+    setUi({ tabOrder: next });
   };
+  const el = h(
+    'div',
+    { class: 'lk-tabs' },
+    ...order.map((id, index) => {
+      const meta = TABS.find((t) => t.id === id) as (typeof TABS)[number];
+      const visible = id === 'settings' || !hidden.includes(id);
+      return h(
+        'div',
+        { class: `lk-tab${visible ? '' : ' off'}` },
+        h('button', { class: 'lk-name', title: id === 'settings' ? 'Sempre visível' : visible ? 'Esconder' : 'Mostrar', attrs: { type: 'button', 'aria-pressed': String(visible) }, on: { click: () => id !== 'settings' && setUi({ hiddenTabs: visible ? [...hidden, id] : hidden.filter((t) => t !== id) }) } }, icon(meta.icon), h('span', { text: meta.label })),
+        h('button', { class: 'lk-move', title: 'Mais para a esquerda', attrs: { type: 'button', 'aria-label': `${meta.label}: para a esquerda` }, on: { click: () => move(index, -1) } }, icon('back')),
+        h('button', { class: 'lk-move', title: 'Mais para a direita', attrs: { type: 'button', 'aria-label': `${meta.label}: para a direita` }, on: { click: () => move(index, 1) } }, icon('forward'))
+      );
+    })
+  );
+  sortable({ items: [...el.children] as HTMLElement[], done: (next) => setUi({ tabOrder: next.map((i) => order[i]) }) });
+  return el;
+}
+
+function setUi(patch: Partial<NonNullable<Settings['ui']>>): void {
+  api.updateSettings({ ui: { scale: 1, topOffset: 0, tabOrder: [], hiddenTabs: [], ...settings().ui, ...patch } });
+}
+
+/** Cartões com uma miniatura desenhada em CSS. */
+function samples<T extends string>(kind: string, options: [T, string, string][], now: T, pick: (value: T) => void): HTMLElement {
   return h(
     'div',
-    { class: 's-block' },
-    h('div', { class: 's-label', text: 'Abas (ordem e quais aparecem)' }),
-    h(
-      'div',
-      { class: 'tab-editor' },
-      ...order.map((id, index) => {
-        const meta = TABS.find((t) => t.id === id) as (typeof TABS)[number];
-        const visible = !hidden.includes(id);
-        return h(
-          'div',
-          { class: `te-row${visible ? '' : ' off'}` },
-          icon(meta.icon),
-          h('span', { class: 'te-name', text: meta.label }),
-          h('button', { class: 'icon-btn', title: 'Subir', attrs: { type: 'button', 'aria-label': 'Subir' }, on: { click: () => move(index, -1) } }, icon('up')),
-          h('button', { class: 'icon-btn', title: 'Descer', attrs: { type: 'button', 'aria-label': 'Descer' }, on: { click: () => move(index, 1) } }, icon('down')),
-          toggle(visible, (show) => ui({ hiddenTabs: show ? hidden.filter((t) => t !== id) : [...hidden, id] }))
-        );
-      })
+    { class: `lk-samples ${kind}` },
+    ...options.map(([id, name, detail]) =>
+      h('button', { class: `lk-sample${id === now ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(id === now) }, on: { click: () => { pick(id); render(); } } }, h('i', { class: `lk-pic v-${id}` }, h('u'), h('u'), h('u'), h('u')), h('b', { text: name }), h('small', { text: detail }))
     )
   );
+}
+
+function lookPanel(): HTMLElement {
+  const l = look();
+  const s = settings();
+  const ui = s.ui ?? { scale: 1, topOffset: 0 };
+  const change = (patch: Parameters<typeof setLook>[0]) => {
+    setLook(patch);
+    render();
+  };
+  const group = (title: string, ...children: Child[]) => h('section', { class: 'lk-group' }, h('h3', { text: title }), ...children);
+  return stage({
+    tab: 'look',
+    kick: 'Personalizar',
+    title: 'Aparência',
+    main: [
+      h(
+        'div',
+        { class: 'scroll lk' },
+        group(
+          'Cor de destaque',
+          h('div', { class: 'lk-colors' }, ...ACCENTS.map((color) => h('button', { class: accent() === color ? 'on' : '', css: { '--c': color }, attrs: { type: 'button', 'aria-label': `Cor ${color}`, 'aria-pressed': String(accent() === color) }, on: { click: () => { set('accent', color); render(); } } })))
+        ),
+        group('Barra de abas', samples('bar', [['glass', 'Vidro', 'Discreta'], ['light', 'Clara', 'Aba aberta em preto'], ['accent', 'Colorida', 'Na cor de destaque'], ['dark', 'Preta', 'Contorno colorido']], l.bar, (bar) => setLook({ bar }))),
+        group('Fundo da ilha', samples('back', [['aurora', 'Aurora', 'Cor em cima, laranja embaixo'], ['night', 'Noite', 'Preto quase puro'], ['graphite', 'Grafite', 'Cinza neutro'], ['accent', 'Na sua cor', 'Banho da cor de destaque']], l.back, (back) => setLook({ back }))),
+        group('Ilha fechada', samples('closed', [['black', 'Preta', 'Como o notch do Mac'], ['glass', 'Grafite', 'Mais clara'], ['accent', 'Colorida', 'Toda na cor de destaque'], ['neon', 'Neon', 'Contorno aceso']], l.closed, (closed) => setLook({ closed }))),
+        group('Abas: ordem e quais aparecem', tabsEditor())
+      ),
+    ],
+    side: [
+      h(
+        'div',
+        { class: 'st-card dark grow lk-more' },
+        choice('Cartões', [['mixed', 'Misturados'], ['dark', 'Escuros'], ['glass', 'Vidro']], l.cards, (cards) => change({ cards: cards as typeof l.cards })),
+        choice('Cantos', [['round', 'Redondos'], ['soft', 'Suaves']], l.corners, (corners) => change({ corners: corners as typeof l.corners })),
+        choice('Nomes nas abas', [[false, 'Só na aberta'], [true, 'Em todas']], l.names, (names) => change({ names })),
+        choice('Animações passivas', [[true, 'Ligadas'], [false, 'Desligadas']], l.motion, (motion) => change({ motion })),
+        choice<CompactMode>('Fechada mostra', [['auto', 'Automático'], ['clock', 'Relógio'], ['media', 'Música'], ['claude', 'Claude']], s.compactMode, (compactMode) => api.updateSettings({ compactMode })),
+        choice('Tamanho', [[0.9, 'Pequena'], [1, 'Normal'], [1.1, 'Grande'], [1.2, 'Maior']], ui.scale, (scale) => setUi({ scale })),
+        choice('Distância do topo', [[0, 'Colada'], [4, '4 px'], [8, '8 px'], [14, '14 px']], ui.topOffset, (topOffset) => setUi({ topOffset }))
+      ),
+      h('button', { class: 'st-btn wide', text: 'Voltar tudo ao padrão', attrs: { type: 'button' }, on: { click: () => change({ bar: 'glass', names: false, back: 'aurora', cards: 'mixed', corners: 'round', closed: 'black', motion: true }) } }),
+    ],
+  });
 }
 
 function settingsPanel(): HTMLElement {
   const s = settings();
   const update = (patch: SettingsPatch) => api.updateSettings(patch);
-  const ui = s.ui ?? { scale: 1, topOffset: 0, tabOrder: [], hiddenTabs: [] };
   const lyrics = s.lyrics ?? { enabled: true, compact: true, expanded: true };
 
   const monitorOptions: [string, string][] = [
@@ -2034,6 +2198,13 @@ function settingsPanel(): HTMLElement {
       // Só aparece com mais de um monitor.
       app.monitors.length > 1 &&
         row('Monitor da ilha', segmented<string>(monitorOptions, s.monitor ?? 'primary', (monitor) => update({ monitor }))),
+      row(
+        'Ao abrir a ilha, mostrar',
+        segmented<string>([['home', 'Sempre o Início'], ['last', 'Onde eu parei']], look().start, (start) => {
+          setLook({ start: start as 'home' | 'last' });
+          render();
+        })
+      ),
       row('Trocar de aba rolando', toggle(s.tabScroll, (tabScroll) => update({ tabScroll }))),
       row('Reservar espaço no topo', toggle(s.docked, (docked) => update({ docked }))),
       row(
@@ -2045,51 +2216,6 @@ function settingsPanel(): HTMLElement {
           actionButton('Verificar', 'ghost', () => void runUpdateCheck(true))
         )
       ),
-    ),
-    section(
-      'personalizar',
-      'window',
-      'Personalizar',
-      row(
-        'Ilha fechada mostra',
-        segmented<CompactMode>(
-          [
-            ['auto', 'Automático'],
-            ['clock', 'Relógio'],
-            ['media', 'Música'],
-            ['claude', 'Claude'],
-          ],
-          s.compactMode,
-          (compactMode) => update({ compactMode })
-        )
-      ),
-      row(
-        'Tamanho',
-        segmented<string>(
-          [
-            ['0.9', 'Pequena'],
-            ['1', 'Normal'],
-            ['1.1', 'Grande'],
-            ['1.2', 'Maior'],
-          ],
-          String(ui.scale),
-          (scale) => update({ ui: { ...ui, scale: Number(scale) } })
-        )
-      ),
-      row(
-        'Distância do topo',
-        segmented<string>(
-          [
-            ['0', 'Colada'],
-            ['4', '4 px'],
-            ['8', '8 px'],
-            ['14', '14 px'],
-          ],
-          String(ui.topOffset),
-          (topOffset) => update({ ui: { ...ui, topOffset: Number(topOffset) } })
-        )
-      ),
-      tabsEditor(s, update)
     ),
     section(
       'musica',
@@ -2187,27 +2313,40 @@ function settingsPanel(): HTMLElement {
     )
   );
 
-  // Atalhos para pular direto para cada seção.
-  const nav = h(
-    'div',
-    { class: 's-nav' },
-    ...SETTINGS_SECTIONS.map(([id, label]) =>
-      h('button', {
-        class: 'chip small',
-        text: label,
-        attrs: { type: 'button' },
-        on: {
-          // Rola só a lista (scrollIntoView rolaria também as camadas da ilha).
-          click: () => {
-            const target = scroller.querySelector<HTMLElement>(`#s-${id}`);
-            if (target) scroller.scrollTo({ top: target.offsetTop - 2, behavior: 'smooth' });
-          },
-        },
-      })
-    )
-  );
-
-  return h('div', { class: 'settings-panel' }, nav, scroller);
+  const on = Object.values(s.modules).filter(Boolean).length;
+  return stage({
+    tab: 'settings',
+    kick: `Dynamic Island${app.appVersion ? ` ${app.appVersion}` : ''}`,
+    title: 'Configurações',
+    main: [scroller],
+    side: [
+      h(
+        'nav',
+        { class: 'st-card dark grow s-index', attrs: { 'aria-label': 'Seções' } },
+        h('small', { text: 'Ir para' }),
+        ...SETTINGS_SECTIONS.map(([id, label, name]) =>
+          h(
+            'button',
+            {
+              class: 'st-line',
+              attrs: { type: 'button' },
+              on: {
+                // Rola só a lista (scrollIntoView rolaria também as camadas da ilha).
+                click: () => {
+                  const target = scroller.querySelector<HTMLElement>(`#s-${id}`);
+                  if (target) scroller.scrollTo({ top: target.offsetTop - scroller.offsetTop, behavior: 'smooth' });
+                },
+              },
+            },
+            icon(name),
+            h('span', { text: label })
+          )
+        )
+      ),
+      card('lime', 'Cores, abas e fundos', h('b', { text: 'Aparência' }), h('button', { class: 'st-btn', text: 'Personalizar', attrs: { type: 'button' }, on: { click: () => selectTab('look') } })),
+      card('light', 'Recursos ligados', h('b', { class: 'big', text: `${on}` }, h('em', { text: `/${Object.keys(s.modules).length}` }))),
+    ],
+  });
 }
 
 // ------------------------------------------------------------------ Barra rápida (atalho global)
@@ -2349,6 +2488,31 @@ function render(): void {
   renderShell();
   renderCompact();
   renderExpanded();
+  syncWhatsapp();
+}
+
+let whatsappOn = false;
+let whatsappTimer: number | undefined;
+
+/** O WhatsApp é uma janela por cima desta: entra depois da animação e sai na hora. */
+function syncWhatsapp(): void {
+  const want = app.state.expanded && !app.quick && currentTab() === 'whatsapp';
+  if (want === whatsappOn) return;
+  whatsappOn = want;
+  window.clearTimeout(whatsappTimer);
+  if (want) whatsappTimer = window.setTimeout(() => void native('whatsapp_show'), 420);
+  else void native('whatsapp_hide');
+}
+
+function whatsappPanel(): HTMLElement {
+  return h(
+    'div',
+    { class: 'wa' },
+    icon('chat'),
+    h('b', { text: 'Abrindo o WhatsApp…' }),
+    h('small', { text: 'Na primeira vez, leia o QR code com o celular: WhatsApp › Aparelhos conectados.' }),
+    h('button', { class: 'ov-chip on', text: 'Tentar de novo', attrs: { type: 'button' }, on: { click: () => void native('whatsapp_reload') } })
+  );
 }
 
 function showPeek(peek: Peek): void {
@@ -2368,9 +2532,28 @@ function clearPeek(): void {
   window.clearTimeout(peekTimer);
 }
 
-/** Ao abrir, vai direto para o que pediu atenção. */
+/** Aba em que a ilha estava quando fechou. */
+let lastTab: Tab = 'home';
+const startTab = (): Tab => (look().start === 'last' ? lastTab : 'home');
+
+/** Com a ilha fechada, deixa a aba inicial montada e desenhado: abrir só revela. */
+function prepareHome(): void {
+  if (app.state.expanded || app.keyboard || !app.settings) return;
+  app.tab = startTab();
+  render();
+  // Um instante quase invisível basta para a placa de vídeo já ter tudo pronto.
+  const layer = islandEl.querySelector('.layer-expanded');
+  layer?.classList.add('warm');
+  window.setTimeout(() => layer?.classList.remove('warm'), 400);
+}
+
+/** Ao abrir, vai direto para o que pediu atenção; sem nada pendente, para a aba escolhida. */
 function onExpand(): void {
-  if (app.peek?.kind === 'info') {
+  if (app.openTo) {
+    // Pedida de fora (bandeja, atalho): vai direto para ela.
+    app.tab = app.openTo;
+    app.openTo = null;
+  } else if (app.peek?.kind === 'info') {
     app.tab = app.peek.tab;
   } else if (timerDone()) {
     app.tab = 'timer';
@@ -2381,7 +2564,7 @@ function onExpand(): void {
     // Só pula para o Claude quando um agente está de fato esperando sua resposta pela ilha.
     app.tab = 'claude';
   } else {
-    app.tab = 'home';
+    app.tab = startTab();
   }
   clearPeek();
   if (currentTab() === 'notifications') app.unseen = 0;
@@ -2425,16 +2608,21 @@ async function start(): Promise<void> {
   islandEl.style.setProperty('--ex-h', `${init.layout.expanded.height}px`);
   islandEl.style.setProperty('--ear', `${init.layout.earRadius}px`);
 
+  window.setTimeout(prepareHome, 1200);
   api.onState((state) => {
     const opening = state.expanded && !app.state.expanded;
+    const closing = !state.expanded && app.state.expanded;
     app.state = state;
+    if (closing) lastTab = currentTab();
     if (opening) {
       onExpand();
+      if (currentTab() === 'jira') wakeJira();
       // O volume pode ter mudado por fora (teclado, mixer do Windows).
       refreshVolume();
     }
     if (state.fullscreen) clearPeek();
     render();
+    if (closing) window.setTimeout(prepareHome, 500);
   });
 
   api.onSettings((next) => {
@@ -2552,6 +2740,12 @@ async function start(): Promise<void> {
   if (init.privacy) extra.privacy = init.privacy;
   extra.downloads = init.downloads ?? [];
   setLyrics(init.lyrics ?? null);
+  initRoutine({ openTab: selectTab, render, peek: showPeek });
+  Object.assign(window, { __islandKeyboard: (on: boolean) => (on ? requestKeyboard() : releaseKeyboard()) });
+  initStage(render);
+  initJira({ render, releaseKeyboard, textField, active: () => app.state.expanded && !app.quick && currentTab() === 'jira', openTokens: () => api.openExternal('jira-tokens') });
+  initBills({ render, releaseKeyboard, textField, openTab: () => selectTab('bills') });
+  initHome({ render, active: () => app.state.expanded && currentTab() === 'home' });
   initNotes(
     {
       save: (data: NotesData) => api.saveNotes(data),
@@ -2597,6 +2791,7 @@ async function start(): Promise<void> {
   api.onOpenTab((tab) => {
     app.tab = tab as Tab;
     app.tabChosen = true;
+    if (!app.state.expanded) app.openTo = app.tab;
     if (!app.state.pinned) api.togglePin();
     render();
   });

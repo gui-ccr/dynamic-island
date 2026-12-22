@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Painel · Dynamic Island</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div id="shell">
+      <header id="top" data-tauri-drag-region>
+        <div id="accents" role="group" aria-label="Cor de destaque"></div>
+        <nav id="nav" role="tablist" aria-label="Seções"></nav>
+        <div id="controls"></div>
+      </header>
+      <main id="scene"></main>
+      <aside id="rail"></aside>
+      <div id="toast" role="status"></div>
+    </div>
+    <script src="panel.js"></script>
+  </body>
+</html>

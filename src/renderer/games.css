@@ -1,0 +1,245 @@
+/* Joguinhos do bot (janela de 420x560). */
+@font-face {
+  font-family: Geist;
+  src: url('geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+:root {
+  color-scheme: dark;
+  --acc: #c8f169;
+  --mute: #96969d;
+  --line: rgba(255, 255, 255, 0.1);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #f4f4f1;
+  font: 13.5px/1.35 Geist, 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.bot-art {
+  display: block;
+  overflow: visible;
+}
+#card {
+  position: absolute;
+  inset: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 26px;
+  background: #111214;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 10px 18px;
+}
+#title {
+  flex: 1;
+  font-size: 15px;
+  white-space: nowrap;
+}
+#info {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mute);
+}
+#close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--mute);
+}
+#close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+#close .icon {
+  width: 14px;
+  height: 14px;
+}
+#tabs {
+  display: flex;
+  gap: 3px;
+  margin: 0 12px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #1c1d20;
+}
+#tabs button {
+  flex: 1;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--mute);
+  font-size: 12.5px;
+}
+#tabs .on {
+  background: var(--acc);
+  color: #0c0d0a;
+  font-weight: 600;
+}
+#stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+canvas {
+  border-radius: 20px;
+  background: #08080a;
+  cursor: none;
+}
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 6px 16px 12px;
+}
+#face .bot-art {
+  width: 44px;
+  height: 44px;
+}
+#tip {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--mute);
+}
+.go {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: #0c0d0a;
+  font-weight: 600;
+}
+.over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(17, 18, 20, 0.86);
+}
+.over .bot-art {
+  width: 104px;
+  height: 104px;
+}
+.over b {
+  font-size: 27px;
+  letter-spacing: -0.02em;
+}
+.over span {
+  color: var(--mute);
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, 98px);
+  gap: 8px;
+}
+.board button {
+  height: 98px;
+  border-radius: 22px;
+  background: #1c1d20;
+  font-size: 42px;
+  font-weight: 700;
+}
+.board button:hover:not(:disabled) {
+  background: #26282c;
+}
+.board button:disabled {
+  cursor: default;
+}
+.board .x {
+  color: var(--acc);
+}
+.board .o {
+  color: #a6d6ff;
+}
+.board .win {
+  background: color-mix(in srgb, var(--acc) 24%, #1c1d20);
+}
+.deck {
+  display: grid;
+  grid-template-columns: repeat(4, 86px);
+  gap: 8px;
+}
+.deck button {
+  height: 108px;
+  padding: 0;
+  border-radius: 18px;
+  perspective: 600px;
+}
+.inner {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.3s cubic-bezier(0.77, 0, 0.175, 1);
+}
+.up .inner {
+  transform: rotateY(180deg);
+}
+.front,
+.back {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 18px;
+  background: #1c1d20;
+  box-shadow: inset 0 0 0 1px var(--line);
+  backface-visibility: hidden;
+}
+.front i {
+  width: 6px;
+  height: 13px;
+  border-radius: 4px;
+  background: var(--acc);
+  opacity: 0.6;
+}
+.back {
+  transform: rotateY(180deg);
+}
+.back .bot-art {
+  width: 66px;
+  height: 66px;
+}
+.ok .back {
+  background: color-mix(in srgb, var(--acc) 14%, #1c1d20);
+  box-shadow: inset 0 0 0 1.5px var(--acc);
+}
+@media (prefers-reduced-motion: reduce) {
+  .inner {
+    transition: none;
+  }
+}

@@ -1,0 +1,236 @@
+/* Menu radial (janela de 640x640, igual ao radial.rs). */
+@font-face {
+  font-family: Geist;
+  src: url('geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+:root {
+  color-scheme: dark;
+  --acc: #c8f169;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #f4f4f1;
+  font: 13.5px/1.35 Geist, 'Segoe UI', system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button,
+input {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+#menu {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  transform: scale(0.94);
+  transition: opacity 0.12s, transform 0.18s cubic-bezier(0.23, 1, 0.32, 1);
+}
+#menu.on {
+  opacity: 1;
+  transform: none;
+}
+#menu.searching {
+  opacity: 0.12;
+  pointer-events: none;
+}
+.disc {
+  position: absolute;
+  left: -222px;
+  top: -222px;
+  width: 444px;
+  height: 444px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 25% 15%, color-mix(in srgb, var(--acc) 20%, transparent), transparent 45%), radial-gradient(circle at 80% 90%, rgba(217, 113, 58, 0.22), transparent 45%), #121614;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.it {
+  position: absolute;
+  left: -33px;
+  top: -33px;
+  display: grid;
+  place-items: center;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: #24282a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: 23px;
+  font-weight: 700;
+  transform: translate(var(--x), var(--y));
+  transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+  cursor: pointer;
+}
+.on .it {
+  animation: pop 0.2s cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(var(--n) * 9ms);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 0.85), calc(var(--y) * 0.85)) scale(0.9);
+  }
+}
+.it:hover {
+  background: var(--acc);
+  color: #0c0d0a;
+}
+.it:hover {
+  transform: translate(var(--x), var(--y)) scale(1.12);
+}
+.it.app {
+  background: #f1f0ea;
+  color: #121214;
+}
+.it.app:hover {
+  background: var(--acc);
+}
+.icon {
+  display: block;
+  width: 27px;
+  height: 27px;
+}
+.center {
+  position: absolute;
+  left: -108px;
+  top: -108px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 216px;
+  height: 216px;
+  padding: 14px;
+  border-radius: 50%;
+  background: #08080a;
+  box-shadow: 0 0 0 5px var(--acc);
+  text-align: center;
+  cursor: ns-resize;
+}
+.center b {
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.center small {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #a0a0a7;
+}
+.center i {
+  max-width: 140px;
+  height: 18px;
+  margin-top: 8px;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--acc);
+}
+.center nav {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+.center nav button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.11);
+  cursor: pointer;
+}
+.center nav button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.center nav button.active {
+  background: var(--acc);
+  color: #0c0d0a;
+}
+.center nav .icon {
+  width: 17px;
+  height: 17px;
+}
+.none {
+  position: absolute;
+  left: -120px;
+  top: 128px;
+  width: 240px;
+  margin: 0;
+  text-align: center;
+  color: #a0a0a7;
+}
+#search {
+  position: absolute;
+  left: 100px;
+  top: 130px;
+  width: 440px;
+  padding: 8px;
+  border-radius: 28px;
+  background: #121614;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+#query {
+  width: 100%;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: #08080a;
+  font-size: 16px;
+  outline: none;
+}
+#results {
+  margin-top: 6px;
+}
+#results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  overflow: hidden;
+  border-radius: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#results span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  flex: none;
+  font-weight: 700;
+}
+#results .icon {
+  width: 17px;
+  height: 17px;
+}
+#results button:hover,
+#results .on {
+  background: var(--acc);
+  color: #0c0d0a;
+}
+#results p {
+  margin: 14px;
+  color: #a0a0a7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .on .it {
+    animation: none;
+  }
+}

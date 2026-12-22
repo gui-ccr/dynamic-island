@@ -12,6 +12,8 @@ export interface Props {
   text?: string;
   title?: string;
   attrs?: Record<string, string>;
+  /** Estilos do elemento (via CSSOM: a CSP do app bloqueia o atributo style). */
+  css?: Record<string, string>;
   on?: Handlers;
 }
 
@@ -25,6 +27,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   if (props.text !== undefined) el.textContent = props.text;
   if (props.title) el.title = props.title;
   for (const [name, value] of Object.entries(props.attrs ?? {})) el.setAttribute(name, value);
+  for (const [name, value] of Object.entries(props.css ?? {})) el.style.setProperty(name, value);
   for (const [event, handler] of Object.entries(props.on ?? {})) {
     el.addEventListener(event, handler as EventListener);
   }

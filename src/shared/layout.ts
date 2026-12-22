@@ -3,8 +3,8 @@
 // esses valores para saber se o cursor está sobre ela.
 export const LAYOUT = {
   /** Janela transparente fixa, centralizada no topo. Cabe a ilha expandida com sombra e "orelhas". */
-  windowWidth: 700,
-  windowHeight: 320,
+  windowWidth: 1200,
+  windowHeight: 740,
   /** Raio das curvas côncavas que ligam a ilha à borda da tela, como o notch do Mac. */
   earRadius: 12,
   /** Altura da faixa reservada quando "Reservar espaço no topo" está ligado. */
@@ -16,7 +16,11 @@ export const LAYOUT = {
     lyrics: { width: 420, height: 34 },
     peek: { width: 400, height: 58 },
   },
-  expanded: { width: 640, height: 276 },
+  expanded: { width: 1140, height: 680 },
+  /** Abas com pouco conteúdo (música, foco…): mesma largura, menos altura. */
+  expandedShort: 470,
+  /** Barra de comandos (atalho global). */
+  expandedQuick: 250,
   /** Em tela cheia a ilha some; passar o mouse nesta faixa do topo faz ela abrir. */
   fullscreenHotZone: { width: 320, height: 4 },
   /** Intervalo de checagem de tela cheia, em ms. */

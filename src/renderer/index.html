@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dynamic Island</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="theme.css" />
   </head>
   <body>
     <div id="island" data-skin="none">
@@ -25,16 +26,19 @@
         <div class="layer layer-expanded">
           <div class="ex">
             <header class="topbar">
-              <div id="top-left" class="top-left"></div>
-              <div id="top-dots" class="top-dots"></div>
+              <div class="top-side">
+                <div id="top-left" class="top-left"></div>
+                <div id="top-dots" class="top-dots"></div>
+              </div>
+              <div class="dock">
+                <button id="dock-plus" class="dock-btn" type="button" title="Barra rápida (timer, nota, Claude…)" aria-label="Barra rápida"></button>
+                <nav id="tabs" class="tabs" aria-label="Seções"></nav>
+                <button id="dock-next" class="dock-btn" type="button" title="Próxima aba" aria-label="Próxima aba"></button>
+              </div>
               <div id="top-right" class="top-right"></div>
             </header>
             <section id="panel" class="panel"></section>
-            <footer class="dock">
-              <button id="dock-plus" class="dock-btn" type="button" title="Barra rápida (timer, nota, Claude…)" aria-label="Barra rápida"></button>
-              <nav id="tabs" class="tabs" aria-label="Seções"></nav>
-              <button id="dock-next" class="dock-btn" type="button" title="Próxima aba" aria-label="Próxima aba"></button>
-            </footer>
+            <section id="embed" hidden></section>
           </div>
         </div>
       </div>

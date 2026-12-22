@@ -87,11 +87,9 @@ button {
   width: var(--w, 200px);
   height: var(--h, 34px);
   transform: translateX(-50%);
+  /* O tamanho é animado por recorte, em morph.ts. */
   transition:
-    width 0.62s var(--spring),
-    height 0.62s var(--spring),
-    opacity 0.3s ease,
-    --ear-color 0.45s ease;
+    opacity 0.3s ease;
 }
 
 #island.expanded {
@@ -109,6 +107,8 @@ button {
   width: var(--ear);
   height: var(--ear);
   pointer-events: none;
+  /* Aqui, e não na ilha: lá, cada quadro recalculava a página inteira. */
+  transition: --ear-color 0.3s ease;
 }
 
 .ear-left {
@@ -127,16 +127,27 @@ button {
   overflow: hidden;
   background: #000;
   border-radius: 0 0 var(--r) var(--r);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-  transition:
-    border-radius 0.5s var(--spring-soft),
-    box-shadow 0.4s ease;
 }
 
-#island.expanded .surface {
+/* Sombra em camada própria: some na animação e volta quando a ilha para. */
+#island::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 var(--r) var(--r);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: opacity 0.18s ease;
+}
+
+#island.expanded::before {
   box-shadow:
     0 22px 50px rgba(0, 0, 0, 0.5),
     0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+#island.morphing::before {
+  opacity: 0;
+  transition: none;
 }
 
 /* ------------------------------------------------------------------ Temas da música */
@@ -170,7 +181,6 @@ button {
   width: 150%;
   height: 150%;
   object-fit: cover;
-  filter: blur(30px) saturate(1.5);
 }
 
 .skin-artwork::after {
@@ -218,12 +228,15 @@ button {
   position: absolute;
   top: 0;
   transition:
-    opacity 0.28s ease,
-    transform 0.5s var(--spring-soft);
+    opacity 0.2s ease,
+    transform 0.32s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .layer-compact {
-  inset: 0;
+  left: 50%;
+  width: var(--cw);
+  height: var(--ch);
+  margin-left: calc(var(--cw) / -2);
 }
 
 .layer-expanded {
@@ -243,11 +256,15 @@ button {
   pointer-events: none;
 }
 
+#island:not(.expanded) .layer-expanded.warm {
+  opacity: 0.004;
+  transition: none;
+}
+
 #island.expanded .layer-expanded {
   opacity: 1;
   transform: none;
   pointer-events: auto;
-  transition-delay: 0.06s;
 }
 
 /* ------------------------------------------------------------------ Compacta */
@@ -858,7 +875,6 @@ button {
     0 0 / 24px 10px repeat-x;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5 Q6 0.5 12 5 T24 5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E")
     0 0 / 24px 10px repeat-x;
-  animation: wave 1.1s linear infinite;
 }
 
 /* Bolinha no fim do progresso. */
@@ -872,13 +888,6 @@ button {
   border-radius: 50%;
   background: var(--fg);
   transform: translateY(-50%);
-}
-
-@keyframes wave {
-  to {
-    -webkit-mask-position: 24px 0;
-    mask-position: 24px 0;
-  }
 }
 
 .m-times {
@@ -3316,14 +3325,8 @@ button {
   initial-value: #6b6560;
 }
 
-#island {
-  transition:
-    width 0.62s var(--spring),
-    height 0.62s var(--spring),
-    opacity 0.3s ease,
-    --ear-color 0.45s ease,
-    --glow 0.7s ease;
-}
+/* --glow e --ear-color são herdadas: animá-las na ilha recalcula todos os elementos a cada quadro.
+   O tamanho é animado em morph.ts. */
 
 .glass {
   position: absolute;
@@ -3396,7 +3399,7 @@ button {
     0 0 6px var(--eye-glow, rgba(255, 255, 255, 0.85)),
     0 0 18px var(--eye-glow, rgba(255, 255, 255, 0.35));
   transform-origin: center;
-  animation: blink 5.5s ease-in-out infinite;
+  animation: blink 5.5s ease-in-out 2;
 }
 
 .eyes i + i {
@@ -4197,7 +4200,9 @@ button {
 
 /* Ilha fechada: animações da parte aberta param (não gastam nada escondidas). */
 #island:not(.expanded) .layer-expanded *,
-#island.expanded .layer-compact * {
+#island:not(.expanded) .glass::before,
+#island.expanded .layer-compact *,
+#island.morphing .glass::before {
   animation-play-state: paused !important;
 }
 
@@ -4307,7 +4312,7 @@ button {
 
 #island.playing .m-art,
 #island.playing .hc-art {
-  animation: art-breathe 6s ease-in-out infinite;
+  animation: art-breathe 6s ease-in-out 1;
 }
 
 /* Números que mudam (timer, relógio) entram deslizando. */
@@ -4316,7 +4321,8 @@ button {
 }
 
 /* ------------------------------------------------------------------ Animações passivas
-   Rodam sozinhas, devagar, sem você fazer nada. Só transform/opacity em camadas próprias. */
+   Rodam uma ou duas vezes ao abrir e param: animação sem fim obriga a redesenhar a ilha
+   60 vezes por segundo mesmo parada. */
 
 /* Brilho do vidro: uma luz na cor da aba flutua lentamente por baixo da ilha. */
 .glass::before {
@@ -4329,23 +4335,6 @@ button {
   border-radius: 50%;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 55%, transparent), transparent);
   opacity: 0.7;
-  will-change: transform;
-  animation: glow-drift 14s ease-in-out infinite alternate;
-}
-
-@keyframes glow-drift {
-  0% {
-    transform: translate(-18%, 4%) scale(1);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate(6%, -6%) scale(1.12);
-    opacity: 0.8;
-  }
-  100% {
-    transform: translate(20%, 2%) scale(0.95);
-    opacity: 0.6;
-  }
 }
 
 /* Reflexo de luz que atravessa os cards da aba Início de tempos em tempos. */
@@ -4358,7 +4347,7 @@ button {
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.13), transparent);
   transform: translateX(-160%) skewX(-12deg);
   pointer-events: none;
-  animation: sheen 9s ease-in-out infinite;
+  animation: sheen 9s ease-in-out 1;
 }
 
 .hc:nth-child(2)::after {
@@ -4387,7 +4376,6 @@ button {
   inset: -30%;
   background: radial-gradient(circle at 70% 80%, rgba(255, 255, 255, 0.16), transparent 55%);
   pointer-events: none;
-  animation: color-float 11s ease-in-out infinite alternate;
 }
 
 .hc-focus::before {
@@ -4395,18 +4383,9 @@ button {
   animation-direction: alternate-reverse;
 }
 
-@keyframes color-float {
-  from {
-    transform: translate(-10%, 6%) rotate(0deg);
-  }
-  to {
-    transform: translate(10%, -8%) rotate(25deg);
-  }
-}
-
 /* Olhos olham ao redor sozinhos (além de piscar). */
 .eyes:not(.busy) {
-  animation: wander 12s ease-in-out infinite;
+  animation: wander 12s ease-in-out 1;
 }
 
 @keyframes wander {
@@ -4431,16 +4410,16 @@ button {
 
 /* Pontinhos do topo e marcador do timer pulsam suave. */
 .top-dot {
-  animation: dot-breathe 3s ease-in-out infinite;
+  animation: dot-breathe 3s ease-in-out 2;
 }
 
 .tm-marker {
-  animation: dot-breathe 2.6s ease-in-out infinite;
+  animation: dot-breathe 2.6s ease-in-out 2;
 }
 
 /* Ícone da aba ativa flutua de leve. */
 .tab.active .icon {
-  animation: bob 3.2s ease-in-out infinite;
+  animation: bob 3.2s ease-in-out 1;
 }
 
 @keyframes bob {
@@ -4451,18 +4430,9 @@ button {
 
 /* Notas balançam um tiquinho, cada uma no seu ritmo. */
 .nt-card:not(.editing) {
-  animation: rise-in 0.45s var(--spring-soft) backwards, tilt 7s ease-in-out 0.5s infinite;
+  animation: rise-in 0.45s var(--spring-soft) backwards;
 }
 
-.nt-card:nth-child(2n) {
-  animation-duration: 0.45s, 8.5s;
-}
-
-@keyframes tilt {
-  50% {
-    transform: rotate(0.6deg) translateY(-1px);
-  }
-}
 
 /* Barra de bateria com brilho correndo. */
 .lv-fill {
@@ -4476,7 +4446,7 @@ button {
   inset: 0;
   width: 40%;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-  animation: sheen 5s ease-in-out infinite;
+  animation: sheen 5s ease-in-out 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4488,3 +4458,4 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
