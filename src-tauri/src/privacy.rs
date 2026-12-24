@@ -96,7 +96,7 @@ fn apps_using(capability: &str, system: &mut sysinfo::System) -> Vec<String> {
 }
 
 pub fn start() {
-    thread::spawn(|| loop {
+    hub::worker("privacy", || loop {
         let state = if hub::settings().module("privacy") {
             let mut system = sysinfo::System::new();
             PrivacyState { microphone: apps_using("microphone", &mut system), camera: apps_using("webcam", &mut system) }

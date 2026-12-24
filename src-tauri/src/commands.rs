@@ -26,6 +26,9 @@ pub fn apply_settings(patch: Value) {
     if touches("shortcut") {
         crate::register_shortcut();
     }
+    if touches("whatsappNotify") {
+        whatsapp::start();
+    }
     if touches("focus") || touches("docked") {
         tray::refresh(hub::app());
     }
@@ -207,7 +210,7 @@ pub fn reader_open(app: tauri::AppHandle, id: String) {
         return;
     }
     let builder = WebviewWindowBuilder::new(&app, "reader", WebviewUrl::App(url.into()))
-        .title("Claude · Dynamic Island")
+        .title("Claude · Orla")
         .inner_size(440.0, 600.0)
         .transparent(true)
         .decorations(false)
@@ -319,7 +322,7 @@ pub fn lyrics_card_toggle(app: tauri::AppHandle) {
     }
     let position = island_right_edge(&app);
     let builder = WebviewWindowBuilder::new(&app, "lyrics", WebviewUrl::App("lyrics.html".into()))
-        .title("Letra · Dynamic Island")
+        .title("Letra · Orla")
         .inner_size(400.0, 560.0)
         .min_inner_size(280.0, 240.0)
         .decorations(false)
@@ -528,6 +531,11 @@ pub fn whatsapp_show() {
 #[tauri::command(async)]
 pub fn whatsapp_hide() {
     whatsapp::hide();
+}
+
+#[tauri::command(async)]
+pub fn whatsapp_open(id: String) {
+    whatsapp::open(id);
 }
 
 #[tauri::command(async)]

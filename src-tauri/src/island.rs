@@ -77,7 +77,7 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
     }));
 
     let win = WebviewWindowBuilder::new(app, "island", WebviewUrl::App("index.html".into()))
-        .title("Dynamic Island")
+        .title("Orla")
         .inner_size(BASE_W, BASE_H)
         .transparent(true)
         .decorations(false)
@@ -99,7 +99,7 @@ pub fn create(app: &tauri::App) -> tauri::Result<()> {
     place();
     let _ = win.show();
 
-    thread::spawn(poll_loop);
+    hub::worker("island", poll_loop);
     Ok(())
 }
 

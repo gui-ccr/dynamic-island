@@ -77,7 +77,7 @@ fn scan() -> windows::core::Result<Vec<DeviceInfo>> {
 }
 
 pub fn start() {
-    thread::spawn(|| {
+    hub::worker("devices", || {
         crate::winrt_init();
         loop {
             if hub::settings().module("devices") {

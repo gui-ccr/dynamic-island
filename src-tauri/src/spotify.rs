@@ -193,7 +193,7 @@ pub fn track_changed(key: Option<String>, playing: bool) {
 }
 
 pub fn start() {
-    thread::spawn(|| {
+    hub::worker("spotify", || {
         let mut last_key: Option<String> = None;
         let mut waited = Duration::ZERO;
         loop {
@@ -273,7 +273,7 @@ pub fn connect() {
         let ok = code.is_some() && param("state").as_deref() == Some(expected_state.as_str());
         let message = if ok { "Spotify conectado. Pode fechar esta aba." } else { "Não foi possível conectar. Tente de novo pela ilha." };
         let html = format!(
-            "<!doctype html><meta charset=\"utf-8\"><title>Dynamic Island</title><body style=\"font-family:system-ui;background:#000;color:#fff;display:grid;place-items:center;height:100vh;margin:0\"><p>{message}</p>"
+            "<!doctype html><meta charset=\"utf-8\"><title>Orla</title><body style=\"font-family:system-ui;background:#000;color:#fff;display:grid;place-items:center;height:100vh;margin:0\"><p>{message}</p>"
         );
         let header = tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).expect("header");
         let _ = request.respond(tiny_http::Response::from_string(html).with_header(header));

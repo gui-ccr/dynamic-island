@@ -31,7 +31,7 @@ const MAX_MESSAGE: usize = 6000;
 const STALE_WORKING_MS: i64 = 30 * 60 * 1000;
 const FORGET_MS: i64 = 2 * 60 * 60 * 1000;
 const DETECTED_WORKING_MS: u128 = 20_000;
-const DENY_MESSAGE: &str = "O usuário negou esta ação pela Dynamic Island.";
+const DENY_MESSAGE: &str = "O usuário negou esta ação pela Orla.";
 /// Tempo-limite (s) dos hooks que esperam resposta: cobre a espera máxima de 10 min.
 const WAIT_TIMEOUT_S: u64 = 660;
 const HOOK_FLAG: &str = "--claude-hook";
@@ -493,9 +493,9 @@ fn detect(system: &mut sysinfo::System) {
 }
 
 pub fn start() {
-    thread::spawn(serve);
-    thread::spawn(housekeeping);
-    thread::spawn(|| {
+    hub::worker("claude-hooks", serve);
+    hub::worker("claude-limpeza", housekeeping);
+    hub::worker("claude-sessoes", || {
         let mut system = sysinfo::System::new();
         loop {
             if hub::settings().module("claude") {
@@ -740,7 +740,7 @@ pub fn set_hooks(install: bool) -> Result<(), String> {
 
 // ------------------------------------------------------------------ Hook (modo linha de comando)
 
-/// Executado quando o Claude Code chama `Dynamic Island.exe --claude-hook`.
+/// Executado quando o Claude Code chama `dynamic-island.exe --claude-hook`.
 ///
 /// Regras: nunca imprime nada além da decisão e, se a ilha estiver fechada, sai na hora. Sai
 /// com código 0, exceto quando você respondeu a um Stop pela ilha: aí a resposta vai para
@@ -781,7 +781,7 @@ pub fn run_hook() {
                 .and_then(|v| v.get("reason").and_then(Value::as_str).map(String::from))
                 .unwrap_or_default();
             if !reply.trim().is_empty() {
-                eprint!("O usuário respondeu pela Dynamic Island. Trate como a próxima mensagem dele:
+                eprint!("O usuário respondeu pela Orla. Trate como a próxima mensagem dele:
 {}", reply.trim());
                 let _ = std::io::stderr().flush();
                 std::process::exit(2);

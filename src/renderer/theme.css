@@ -2293,7 +2293,7 @@ button.st-line:hover {
 /* ------------------------------------------------------------------ Escolhas de Aparência */
 
 .dock {
-  max-width: 860px;
+  max-width: 100%;
 }
 [data-bar='light'] .dock {
   background: var(--light);
@@ -2844,4 +2844,265 @@ button.st-line:hover {
   box-shadow: inset 0 0 0 1.5px var(--acc);
   color: var(--fg);
   cursor: grabbing;
+}
+
+/* ------------------------------------------------------------------ Modos */
+.mode {
+  position: relative;
+}
+.mode-menu {
+  position: absolute;
+  z-index: 30;
+  top: 38px;
+  right: -36px;
+  display: grid;
+  gap: 2px;
+  width: 196px;
+  padding: 7px;
+  border-radius: 22px;
+  background: #1b211f;
+  box-shadow: var(--edge), 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+.mode-menu button {
+  border: 0;
+  text-align: left;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mode-menu span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mode-menu .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.mode-menu button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.mode-menu .on {
+  background: var(--acc);
+  color: var(--on-acc);
+}
+.mode-menu .edit {
+  color: var(--fg2);
+}
+.md p {
+  max-width: 68ch;
+  margin: -4px 0 12px;
+  color: var(--fg2);
+  font-size: 12.5px;
+}
+.md-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.md-item,
+.lk .md-new {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.md-item.on {
+  background: var(--acc);
+  color: var(--on-acc);
+}
+.md-pick {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding: 0 4px 0 16px;
+  background: none;
+  font-size: 13.5px;
+}
+.md-edit {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 100%;
+  background: none;
+  opacity: 0.65;
+}
+.md-edit .icon {
+  width: 14px;
+  height: 14px;
+}
+.md .icon {
+  flex: none;
+}
+.md-pick .icon,
+.md-new .icon,
+.md-icons .icon {
+  width: 17px;
+  height: 17px;
+}
+.lk .md-new {
+  gap: 7px;
+  padding: 0 18px 0 14px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+  font-size: 13px;
+  font-weight: 600;
+}
+.md-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--dark);
+  box-shadow: var(--edge);
+}
+.md-form .c-input {
+  flex: none;
+  width: 190px;
+  height: 36px;
+}
+.md-form .ov-chip {
+  height: 34px;
+}
+.md-icons {
+  display: flex;
+  gap: 4px;
+}
+.md-icons button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+.md-icons .on {
+  background: var(--acc);
+  color: var(--on-acc);
+}
+/* Barra cheia: os ícones apertam um pouco em vez de passar por cima dos lados. */
+.top-side,
+.top-right {
+  min-width: max-content;
+}
+.tab:not(.active):not(.names .tab) {
+  flex: 0 1 31px;
+  min-width: 25px;
+}
+.tab.active {
+  flex: none;
+}
+.n-open {
+  margin-top: 8px;
+}
+/* Meio segundo atrás do WhatsApp não pode parecer erro: texto depois de 1 s, botão depois de 10 s. */
+.wa-soon {
+  animation: wa-in 0.2s 1s both;
+}
+.wa-late {
+  animation: wa-in 0.2s 10s both;
+}
+@keyframes wa-in {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* Subtarefas */
+.jr-up {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:where(.st) .jr-parent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 11px 0 7px;
+  flex: none;
+  align-self: flex-start;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.jr-parent .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.jr-parent span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:where(.st) .jr-sub {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  text-align: left;
+}
+.jr-sub:hover,
+.jr-parent:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+.jr-detail .jr-sub b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+.jr-sub small {
+  display: block;
+  font-size: 11px;
+}
+.jr-dot {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+}
+.jr-sub.doing .jr-dot {
+  border-color: var(--acc);
+}
+.jr-sub.done .jr-dot {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: var(--on-acc);
+}
+.jr-sub.done b {
+  opacity: 0.6;
+}
+.jr-dot .icon {
+  width: 11px;
+  height: 11px;
 }

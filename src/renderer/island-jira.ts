@@ -36,6 +36,8 @@ interface User {
 }
 interface Detail extends Issue {
   description: unknown;
+  /** Subtarefas, ou tarefas de um épico; null = não deu para carregar. */
+  children: Issue[] | null;
   steps: Step[];
   comments: { author: string | null; authorId: string | null; photo: string | null; at: string; body: unknown }[];
 }
@@ -211,7 +213,11 @@ function show(issue: Issue): void {
   paint();
   void work(`issue ${issue.key}`, async () => {
     const found = await call<Detail>('issue', { key: issue.key });
-    if (open?.key === issue.key) detail = found;
+    if (open?.key !== issue.key) return;
+    detail = found;
+    // Aberta pelo atalho da tarefa principal, só tinha chave e título.
+    open = found;
+    settle();
   });
 }
 
@@ -394,7 +400,8 @@ function ticket(issue: Issue, drag: boolean): HTMLElement {
     'button',
     { class: `jr-card${open?.key === issue.key ? ' on' : ''}`, attrs: { type: 'button', 'data-key': issue.key } },
     h('b', { text: issue.title, title: issue.title }),
-    h('span', {}, h('small', { text: [issue.key, drag ? issue.kind : issue.status].filter(Boolean).join(' · ') }), due(issue), quiet >= STILL_DAYS && h('em', { text: `${quiet} dias sem mudança` }), drag && face(issue.who, issue.whoId, issue.photo))
+    issue.isSub && issue.parent && h('small', { class: 'jr-up', text: `↳ ${issue.parent}`, title: `Subtarefa de ${issue.parentKey}: ${issue.parent}` }),
+    h('span', {}, h('small', { text: [issue.key, drag ? issue.kind : issue.status].filter(Boolean).join(' · ') }), due(issue), quiet >= STILL_DAYS && h('em', { text: `${quiet} dias sem mudança` }), !!issue.subs && h('em', { text: `${issue.subsDone}/${issue.subs} subtarefas` }), drag && face(issue.who, issue.whoId, issue.photo))
   );
   if (drag) el.addEventListener('pointerdown', (event) => lift(event, el, issue));
   el.addEventListener('click', () => !el.classList.contains('lifted') && show(issue));
@@ -645,6 +652,31 @@ function teamView(): Child {
   return keep('team', h('div', { class: 'jr-list' }, h('div', { class: 'jr-team' }, ...list.map(personCard))));
 }
 
+const STAGES: Record<string, string> = { done: 'done', indeterminate: 'doing' };
+/** Tarefas de dentro desta. */
+function childList(d: Detail): Child[] {
+  if (!d.children) return [h('h5', { text: 'Subtarefas' }), h('small', { text: 'Não deu para carregar as subtarefas.' })];
+  if (!d.children.length) return [];
+  const all = d.children.map((c): Issue => ({ ...c, ...held.get(c.key)?.patch }));
+  const done = all.filter((c) => c.stage === 'done').length;
+  return [
+    h('h5', { text: `${all.every((c) => c.isSub) ? 'Subtarefas' : 'Tarefas dentro desta'} · ${done} de ${all.length}` }),
+    ...all.map((c) =>
+      h(
+        'button',
+        { class: `jr-sub ${STAGES[c.stage ?? ''] ?? ''}`, title: `${c.key}: ${c.title}`, attrs: { type: 'button' }, on: { click: () => show(c) } },
+        h('i', { class: 'jr-dot' }, c.stage === 'done' && icon('check')),
+        h('span', {}, h('b', { text: c.title }), h('small', { text: [c.key, c.status].filter(Boolean).join(' · ') })),
+        face(c.who, c.whoId, c.photo)
+      )
+    ),
+  ];
+}
+/** Vai para a tarefa principal; o resto dos dados chega com a consulta. */
+function showParent(key: string, title: string): void {
+  show(find(key) ?? { key, title, statusId: null, status: null, stage: null, who: null, whoId: null, priority: null, kind: null, updated: null, due: null, project: null, parent: null } as unknown as Issue);
+}
+
 function detailSide(issue: Issue): Child[] {
   const d = detail?.key === issue.key ? detail : null;
   const text = d ? adfText(d.description) : '';
@@ -665,8 +697,9 @@ function detailSide(issue: Issue): Child[] {
         'dark grow jr-detail',
         '',
         h('div', { class: 'ov-row' }, h('small', { text: [issue.key, issue.kind].filter(Boolean).join(' · ') }), h('div', { class: 'st-tools' }, round('open', 'Abrir no Jira', () => void call('open', { key: issue.key }).catch((e) => say(why(e)))), round('x', 'Fechar', close))),
+        issue.parentKey && h('button', { class: 'jr-parent', title: `Abrir ${issue.parentKey}`, attrs: { type: 'button' }, on: { click: () => showParent(issue.parentKey!, issue.parent ?? '') } }, icon('back'), h('span', { text: `${issue.parentKey} · ${issue.parent ?? ''}` })),
         h('b', { text: issue.title }),
-        h('div', { class: 'jr-facts' }, h('em', { class: 'now', text: issue.status ?? '' }), issue.priority && h('em', { text: issue.priority }), due(issue)),
+        h('div', { class: 'jr-facts' }, issue.status && h('em', { class: 'now', text: issue.status }), issue.priority && h('em', { text: issue.priority }), due(issue)),
         h('h5', { text: 'Responsável' }),
         h(
           'button',
@@ -702,6 +735,7 @@ function detailSide(issue: Issue): Child[] {
             ? h('div', { class: 'ov-chips' }, ...steps.map((s) => pill(s.asks ? `${s.to} (no Jira)` : s.to, false, () => void advance(issue, s, true))))
             : h('small', { text: 'O fluxo do Jira não oferece mudanças para você nesta tarefa.' })
           : h('small', { text: busy.has(`issue ${issue.key}`) ? 'Carregando…' : 'Não deu para carregar.' }),
+        ...(d ? childList(d) : []),
         text && h('h5', { text: 'Descrição' }),
         text && h('p', { text: text.length > 1500 ? `${text.slice(0, 1500)}…` : text }),
         d && h('h5', { text: d.comments.length ? 'Últimos comentários' : 'Sem comentários' }),

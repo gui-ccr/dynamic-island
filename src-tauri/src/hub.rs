@@ -30,6 +30,14 @@ pub fn emit<T: Serialize + Clone>(event: &str, payload: T) {
     }
 }
 
+/// Thread de um módulo, com nome: no Gerenciador de Tarefas e nos medidores dá para ver
+/// qual deles está gastando processador.
+pub fn worker(name: &str, run: impl FnOnce() + Send + 'static) {
+    if let Err(error) = std::thread::Builder::new().name(name.into()).spawn(run) {
+        eprintln!("[{name}] {error}");
+    }
+}
+
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }

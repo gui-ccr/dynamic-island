@@ -24,6 +24,7 @@ pub fn defaults() -> Value {
         "claudeDefaultDir": "",
         "ui": { "scale": 1.0, "topOffset": 0, "tabOrder": [], "hiddenTabs": [] },
         "updates": { "auto": true },
+        "whatsappNotify": true,
         "lyrics": { "enabled": true, "compact": true, "expanded": true },
         "modules": {
             "media": true, "notifications": true, "claude": true, "clipboard": true,

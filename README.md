@@ -1,6 +1,6 @@
-# Dynamic Island para Windows
+# Orla
 
-Uma "Dynamic Island" no estilo do notch do Mac para Windows. Feita com **Tauri 2 (Rust)** e uma interface em HTML/CSS/TypeScript. Fica colada no topo da tela, abre ao passar o mouse e mora na bandeja do Windows.
+Uma ilha no estilo do notch do Mac para Windows. Feita com **Tauri 2 (Rust)** e uma interface em HTML/CSS/TypeScript. Fica colada no topo da tela, abre ao passar o mouse e mora na bandeja do Windows.
 
 ## Como rodar e gerar o instalador
 
@@ -17,11 +17,12 @@ Uma "Dynamic Island" no estilo do notch do Mac para Windows. Feita com **Tauri 2
 ```bash
 npm install        # dependências da interface
 npm run dev        # abre o app em modo desenvolvimento (recompila o Rust quando muda)
-npm run dist       # gera o instalador
+npm run dist       # gera o instalador simples (NSIS)
+npm run instalador # gera o instalador com o visual da ilha
 npm run typecheck  # confere os tipos da interface
 ```
 
-O instalador fica em `src-tauri/target/release/bundle/nsis/Dynamic Island_<versão>_x64-setup.exe`. Para atualizar, rode o instalador da versão nova por cima.
+O instalador com o visual da ilha fica em `src-tauri/target/release/bundle/instalador/Instalar Orla <versão>.exe`. É um arquivo só: deixa escolher cor, atalho e início com o Windows, e numa atualização já vem com as opções atuais. Por dentro ele roda o NSIS (`bundle/nsis`), que também funciona sozinho. Para testar sem mexer no app instalado, `npm run instalador -- --teste` gera uma cópia separada. Para atualizar, rode o instalador da versão nova por cima.
 
 Para fechar o app: ícone na bandeja → **Sair**.
 
@@ -39,6 +40,9 @@ Para fechar o app: ícone na bandeja → **Sair**.
 | Arquivos | Prateleira (arraste arquivos para a ilha) e downloads em andamento |
 | Timer | Presets ou tempo livre, contagem na ilha fechada |
 | Dispositivos | Bateria do PC e dos fones Bluetooth; quem está usando o microfone/câmera |
+| WhatsApp | O WhatsApp Web dentro da ilha. Depois do primeiro uso ele carrega em segundo plano, e as mensagens viram avisos na ilha. Fora da tela ele economiza memória e, depois de 30 minutos sem abrir a aba, fecha: os avisos dele voltam quando você abrir de novo |
+| Jira | Suas tarefas, quadro com arrastar e equipe, com filtros |
+| Contas | Contas a pagar com lembrete |
 | Relógio | Hora, data e mensagens do dia |
 | Configurações | Tudo abaixo, separado por seções |
 
@@ -50,6 +54,7 @@ Para fechar o app: ícone na bandeja → **Sair**.
 - **Modo foco**: sem prévias nem som (bandeja, botão da lua ou configurações).
 - **Tela cheia**: com vídeo/jogo em tela cheia a ilha some; passe o mouse no topo para abrir.
 - **Vários monitores**: escolha a tela da ilha ou "seguir o mouse".
+- **Modos**: Pessoal, Trabalho e os que você criar. Cada um guarda abas, cores, fundos, Início e anel do mouse. Troque no botão ao lado da lua ou pela ação "Trocar de modo"; crie e edite em Aparência.
 - **Personalizar**: tamanho, distância do topo, ordem e visibilidade das abas.
 
 ### Agentes do Claude Code

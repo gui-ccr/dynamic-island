@@ -34,7 +34,7 @@ pub fn snapshot() -> (Option<Track>, Option<Thumb>) {
 }
 
 pub fn start() {
-    thread::spawn(|| {
+    hub::worker("media", || {
         crate::winrt_init();
         let mut last_key = String::new();
         let mut last_track_key = String::new();

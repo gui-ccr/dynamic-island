@@ -1001,7 +1001,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "dynamic-island"
-version = "0.3.0"
+version = "0.4.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1023,9 +1023,11 @@ dependencies = [
  "tauri-plugin-updater",
  "tiny_http",
  "url",
+ "webview2-com",
  "windows 0.61.3",
  "windows-collections 0.2.0",
  "windows-core 0.61.2",
+ "windows-core 0.62.2",
  "winreg 0.55.0",
 ]
 

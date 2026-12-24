@@ -2839,7 +2839,8 @@ button {
 }
 
 /* Karaokê: cada palavra acende da esquerda para a direita conforme é cantada.
-   --kp (0 a 1) é atualizado ~4x por segundo; a transição linear deixa o movimento contínuo. */
+   --kp (0 a 1) é atualizado por JS a 15 quadros/s. Sem transição: ela redesenharia a ilha a
+   60 quadros/s enquanto a música toca. */
 @property --kp {
   syntax: '<number>';
   inherits: false;
@@ -2858,12 +2859,6 @@ button {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  transition: --kp 0.26s linear;
-}
-
-/* Pausado: a palavra para onde está (sem transição pendente). */
-#island:not(.playing) .kw {
-  transition: none;
 }
 
 @keyframes ly-in {

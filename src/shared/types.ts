@@ -87,6 +87,8 @@ export interface UiSettings {
 }
 
 export interface Settings {
+  /** Avisos do WhatsApp aberto na ilha. */
+  whatsappNotify?: boolean;
   /** Fonte da música: qualquer app ou só o Spotify. */
   mediaSource?: 'any' | 'spotify';
   /** Modo foco: sem prévias (peeks) nem som do timer. */

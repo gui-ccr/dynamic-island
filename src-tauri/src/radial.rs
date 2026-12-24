@@ -59,7 +59,7 @@ fn window() -> Option<WebviewWindow> {
         return Some(w);
     }
     WebviewWindowBuilder::new(app, "radial", WebviewUrl::App("radial.html".into()))
-        .title("Menu · Dynamic Island")
+        .title("Menu · Orla")
         .inner_size(SIZE, SIZE)
         .transparent(true)
         .decorations(false)
@@ -148,6 +148,10 @@ fn open_program(exe: &str, places: Places) {
 pub fn run(id: &str) {
     if let Some(tab) = id.strip_prefix("panel:") {
         return bot::open_panel(hub::app(), tab);
+    }
+    if id == "mode" {
+        // Quem guarda os modos é a ilha (modes.ts).
+        return hub::emit("mode:next", ());
     }
     if let Some((exe, places)) = program(id) {
         return open_program(exe, places);

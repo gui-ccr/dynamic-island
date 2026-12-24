@@ -119,7 +119,7 @@ fn capture(clipboard: &mut arboard::Clipboard) {
 
 pub fn start() {
     lock(&STORE).last_sequence = unsafe { GetClipboardSequenceNumber() };
-    thread::spawn(|| {
+    hub::worker("clipboard", || {
         let mut clipboard = arboard::Clipboard::new().ok();
         loop {
             thread::sleep(POLL);

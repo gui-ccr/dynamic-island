@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-const FIELDS: &str = "summary,status,assignee,priority,issuetype,updated,duedate,project,parent";
+const FIELDS: &str = "summary,status,assignee,priority,issuetype,updated,duedate,project,parent,subtasks";
 /// Quadros enormes: acima disto a ilha avisa que não mostrou tudo.
 const MAX_ISSUES: usize = 500;
 type Reply = Result<Value, String>;
@@ -194,17 +194,22 @@ impl Api {
         let fields = format!("{FIELDS},description");
         let steps = format!("{path}/transitions");
         let notes = format!("{path}/comment");
-        // Três consultas independentes ao mesmo tempo.
-        let (issue, steps, notes) = std::thread::scope(|s| {
+        // `parent` vale para as subtarefas e para o que está dentro de um épico.
+        let below = json!({ "jql": format!("parent = {key} ORDER BY created ASC"), "fields": FIELDS.split(',').collect::<Vec<_>>(), "maxResults": 100 });
+        // Quatro consultas independentes ao mesmo tempo.
+        let (issue, steps, notes, below) = std::thread::scope(|s| {
             let a = s.spawn(|| self.get(&path, &[("fields", &fields)]));
             let b = s.spawn(|| self.get(&steps, &[("expand", "transitions.fields")]));
             let c = s.spawn(|| self.get(&notes, &[("orderBy", "-created"), ("maxResults", "5")]));
+            let d = s.spawn(|| self.send(client().post(format!("{}/rest/api/3/search/jql", self.base)).json(&below)));
             let lost = |_| Err("Falha ao consultar o Jira.".to_string());
-            (a.join().unwrap_or_else(lost), b.join().unwrap_or_else(lost), c.join().unwrap_or_else(lost))
+            (a.join().unwrap_or_else(lost), b.join().unwrap_or_else(lost), c.join().unwrap_or_else(lost), d.join().unwrap_or_else(lost))
         });
         let issue = issue?;
         let mut out = slim(&issue);
         out["description"] = issue.pointer("/fields/description").cloned().unwrap_or(Value::Null);
+        // null = não deu para carregar (a tela avisa); vazio = não tem.
+        out["children"] = below.map(|b| Value::Array(list(&b, "/issues").iter().map(slim).collect())).unwrap_or(Value::Null);
         out["steps"] = steps.map(|s| Value::Array(list(&s, "/transitions").iter().map(step).collect())).unwrap_or_else(|_| json!([]));
         out["comments"] = notes
             .map(|n| Value::Array(list(&n, "/comments").iter().map(|c| json!({ "author": c.pointer("/author/displayName"), "authorId": c.pointer("/author/accountId"), "photo": c.pointer("/author/avatarUrls/48x48"), "at": c.get("created"), "body": c.get("body") })).collect()))
@@ -283,10 +288,13 @@ fn photo(raw: &str) -> Result<String, String> {
 /// Só o que a tela usa.
 fn slim(issue: &Value) -> Value {
     let f = |p: &str| issue.pointer(&format!("/fields/{p}")).cloned().unwrap_or(Value::Null);
+    let subs = list(issue, "/fields/subtasks");
+    let done = subs.iter().filter(|s| s.pointer("/fields/status/statusCategory/key").and_then(Value::as_str) == Some("done")).count();
     json!({
         "key": issue.get("key"), "title": f("summary"), "statusId": f("status/id"), "status": f("status/name"), "stage": f("status/statusCategory/key"),
         "who": f("assignee/displayName"), "whoId": f("assignee/accountId"), "photo": f("assignee/avatarUrls/48x48"), "priority": f("priority/name"), "kind": f("issuetype/name"),
-        "updated": f("updated"), "due": f("duedate"), "project": f("project/name"), "parent": f("parent/fields/summary"),
+        "updated": f("updated"), "due": f("duedate"), "project": f("project/name"), "parent": f("parent/fields/summary"), "parentKey": f("parent/key"),
+        "isSub": f("issuetype/subtask"), "subs": subs.len(), "subsDone": done,
     })
 }
 
@@ -443,6 +451,14 @@ mod tests {
                     (200, json!({ "issues": [issue(2), issue(3)] }))
                 } else if url.starts_with("/rest/software/1.0/board/5/") {
                     (200, json!({ "issues": [issue(1), issue(2)], "nextPageToken": "abc" }))
+                } else if url.starts_with("/rest/api/3/search/jql") {
+                    (200, json!({ "issues": [issue(8), issue(9)] }))
+                } else if url.starts_with("/rest/api/3/issue/P-1?") {
+                    let sub = |stage: &str| json!({ "key": "P-8", "fields": { "status": { "statusCategory": { "key": stage } } } });
+                    let mut one = issue(1);
+                    one["fields"]["subtasks"] = json!([sub("done"), sub("new")]);
+                    one["fields"]["parent"] = json!({ "key": "P-0", "fields": { "summary": "Épico" } });
+                    (200, one)
                 } else if url.contains("/transitions?") {
                     (200, json!({ "transitions": [{ "id": "11", "name": "Concluir", "to": { "id": "4", "name": "Feito" }, "fields": { "resolution": { "required": true, "hasDefaultValue": false } } }] }))
                 } else if url.contains("/transitions") {
@@ -467,6 +483,16 @@ mod tests {
         assert_eq!(keys, ["P-1", "P-2", "P-3"]);
         assert_eq!((&board["more"], &board["issues"][0]["statusId"], &board["columns"][0]["statuses"][0]), (&json!(false), &json!("3"), &json!("3")));
         assert!(seen.lock().unwrap().iter().any(|r| r.contains("/rest/software/1.0/board/5/sprint/7/issue")));
+    }
+
+    #[test]
+    fn tarefa_traz_as_subtarefas() {
+        let (api, seen) = fake("scrum");
+        let one = api.issue("P-1").unwrap();
+        let keys: Vec<_> = one["children"].as_array().unwrap().iter().map(|i| i["key"].as_str().unwrap()).collect();
+        assert_eq!(keys, ["P-8", "P-9"]);
+        assert_eq!((&one["subs"], &one["subsDone"], &one["parentKey"]), (&json!(2), &json!(1), &json!("P-0")));
+        assert!(seen.lock().unwrap().iter().any(|r| r.contains("parent = P-1 ORDER BY")));
     }
 
     #[test]

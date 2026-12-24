@@ -15,6 +15,11 @@ export interface Issue {
   project: string | null;
   parent: string | null;
   photo?: string | null;
+  parentKey?: string | null;
+  isSub?: boolean | null;
+  /** Subtarefas: total e concluídas. */
+  subs?: number;
+  subsDone?: number;
 }
 /** Nenhum valor numa lista = sem filtro. Responsável '' = sem responsável. */
 export interface Filters {

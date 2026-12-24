@@ -1,0 +1,350 @@
+/* Mesmo visual da ilha: vidro escuro, uma cor de destaque e cápsulas. */
+@font-face {
+  font-family: Geist;
+  src: url('geist.woff2') format('woff2');
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+body {
+  color: #f4f4f0;
+  font: 500 14px/1.45 Geist, 'Segoe UI', system-ui, sans-serif;
+}
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+  padding: 0;
+}
+.icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#app {
+  --acc: #c8f169;
+  position: relative;
+  display: grid;
+  grid-template-columns: 372px 1fr;
+  height: 100%;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 38px;
+  background:
+    radial-gradient(60% 70% at 0% 0%, color-mix(in srgb, var(--acc) 26%, transparent), transparent 72%),
+    radial-gradient(46% 66% at 100% 104%, rgba(217, 113, 58, 0.26), transparent 72%),
+    linear-gradient(160deg, #16201c, #0f1114 55%, #17130f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* ---------------------------------------------------------------- Lado do Nino */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 28px;
+  background: radial-gradient(56% 40% at 50% 56%, color-mix(in srgb, var(--acc) 34%, transparent), transparent 100%), #08080a;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+.stage > *,
+.stage * {
+  pointer-events: none;
+}
+.mini {
+  padding: 9px 12px 11px;
+  border-radius: 0 0 24px 24px;
+  background: #1b2320;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.mini-dock {
+  display: flex;
+  gap: 2px;
+}
+.mini-dock i {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  border-radius: 99px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.mini-dock .on {
+  background: var(--acc);
+  color: #0c0d0a;
+}
+.nino {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+.nino .bot-art {
+  width: 226px;
+  height: 226px;
+}
+/* O desenho vem com a cor padrão; aqui os olhos seguem a escolhida. */
+.bot-eyes [fill]:not([fill='none']) {
+  fill: var(--acc);
+}
+.bot-eyes [stroke] {
+  stroke: var(--acc);
+}
+.bot-eyes ~ g {
+  fill: var(--acc);
+}
+.bot-eyes ~ path {
+  stroke: var(--acc);
+}
+.brand {
+  padding: 0 0 24px;
+  text-align: center;
+}
+.brand b {
+  display: block;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+}
+.brand small,
+.foot small {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------------------------- Opções */
+.grip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 386px;
+  height: 56px;
+}
+.tools {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  display: flex;
+  gap: 6px;
+}
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.09);
+}
+.tools .icon {
+  width: 15px;
+  height: 15px;
+}
+[data-phase='work'] .close {
+  visibility: hidden;
+}
+.side {
+  min-width: 0;
+  padding: 42px 26px 12px 34px;
+}
+.view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: opacity 0.24s cubic-bezier(0.23, 1, 0.32, 1), transform 0.24s cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .view {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+h1 {
+  font-size: 34px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+.view p {
+  max-width: 40ch;
+  margin-top: 7px;
+  color: rgba(255, 255, 255, 0.72);
+}
+h2 {
+  margin: 21px 0 9px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.colors button {
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  background: var(--c);
+  transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.colors [aria-checked='true'] {
+  box-shadow: 0 0 0 3px #121614, 0 0 0 5px #fff;
+  transform: scale(0.84);
+}
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.seg button {
+  height: 36px;
+  border-radius: 99px;
+  font-weight: 650;
+}
+.seg [aria-checked='true'] {
+  background: var(--acc);
+  color: #0c0d0a;
+}
+.lines {
+  margin-top: 16px;
+  padding: 2px 16px;
+  border-radius: 20px;
+  background: rgba(8, 8, 10, 0.6);
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 44px;
+}
+.line + .line {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+[aria-checked='true'] > .switch {
+  background: var(--acc);
+}
+[aria-checked='true'] > .switch::after {
+  background: #0c0d0a;
+  transform: translateX(16px);
+}
+.foot {
+  margin-top: auto;
+  text-align: center;
+}
+.main {
+  display: block;
+  width: 100%;
+  height: 50px;
+  margin-bottom: 9px;
+  border-radius: 99px;
+  background: var(--acc);
+  color: #0c0d0a;
+  font-size: 16px;
+  font-weight: 700;
+  transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.main:active {
+  transform: scale(0.98);
+}
+
+/* ---------------------------------------------------------------- Andamento */
+.steps {
+  margin-top: 30px;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 54px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 16px;
+}
+.steps i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+}
+.steps .now,
+.steps .ok {
+  color: inherit;
+}
+.steps .now i {
+  border-color: rgba(255, 255, 255, 0.2);
+  border-top-color: var(--acc);
+  animation: turn 0.8s linear infinite;
+}
+.steps .ok i {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: #0c0d0a;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.view .problem {
+  color: #ff9c8f;
+  user-select: text;
+}
+@media (prefers-reduced-motion: reduce) {
+  .view,
+  .main,
+  .switch::after,
+  .colors button {
+    transition: none;
+  }
+  .steps .now i {
+    animation-duration: 2.4s;
+  }
+}

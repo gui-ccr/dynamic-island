@@ -125,5 +125,10 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') api.closeLyricsCard();
 });
 
-setInterval(tick, 200);
+// 15 quadros/s com a música tocando; parada, basta conferir de vez em quando.
+let beat = 0;
+setInterval(() => {
+  beat += 1;
+  if (track?.status === 'Playing' || beat % 8 === 0) tick();
+}, 66);
 void start();

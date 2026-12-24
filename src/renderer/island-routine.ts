@@ -9,7 +9,7 @@ import { listen, loadStore, onStore } from './store';
 let ready = false;
 let rerender = () => {};
 
-export function initRoutine(host: { render(): void; peek(peek: InfoPeek): void; openTab: typeof openPanel }): void {
+export function initRoutine(host: { loaded(): void; render(): void; peek(peek: InfoPeek): void; openTab: typeof openPanel }): void {
   openPanel = host.openTab;
   rerender = host.render;
   onStore(() => host.render());
@@ -20,6 +20,7 @@ export function initRoutine(host: { render(): void; peek(peek: InfoPeek): void; 
   });
   void loadStore().then(() => {
     ready = true;
+    host.loaded();
     host.render();
     window.setInterval(() => {
       if (!botConfig().on) {

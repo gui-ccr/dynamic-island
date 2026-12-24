@@ -6,13 +6,15 @@ use base64::Engine;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::Interface;
 use windows::Foundation::Size;
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
 use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
 
 const POLL: Duration = Duration::from_millis(1000);
+/// Conferência de rotina, mesmo sem sinal de aviso novo.
+const FULL_EVERY: Duration = Duration::from_secs(15);
 const MAX_ITEMS: usize = 40;
 const EPOCH_DIFF: i64 = 116_444_736_000_000_000;
 
@@ -20,6 +22,18 @@ static ITEMS: Mutex<Vec<NotificationItem>> = Mutex::new(Vec::new());
 
 pub fn snapshot() -> Vec<NotificationItem> {
     lock(&ITEMS).clone()
+}
+
+/// Aviso que não vem do Windows (WhatsApp da ilha).
+pub fn push(item: NotificationItem) {
+    let list = {
+        let mut items = lock(&ITEMS);
+        items.insert(0, item.clone());
+        items.truncate(MAX_ITEMS);
+        items.clone()
+    };
+    hub::emit("notifications:list", list);
+    hub::emit("notifications:new", item);
 }
 
 pub fn clear() {
@@ -79,13 +93,29 @@ fn read(n: &UserNotification, icons: &mut HashMap<String, Option<String>>) -> wi
     })
 }
 
+/// Pedir a lista ao Windows custa uns 100 ms de processador. Este é o arquivo em que ele guarda
+/// os avisos: enquanto não muda, não há nada novo para pedir.
+fn stamp() -> Option<Vec<(std::time::SystemTime, u64)>> {
+    let dir = dirs::data_local_dir()?.join("Microsoft").join("Windows").join("Notifications");
+    let read = |name: &str| {
+        // Pelo arquivo aberto: a data mostrada na pasta demora a atualizar.
+        let meta = std::fs::File::open(dir.join(name)).ok()?.metadata().ok()?;
+        Some((meta.modified().ok()?, meta.len()))
+    };
+    let found: Vec<_> = ["wpndatabase.db", "wpndatabase.db-wal"].into_iter().filter_map(read).collect();
+    (!found.is_empty()).then_some(found)
+}
+
 pub fn start() {
-    thread::spawn(|| {
+    hub::worker("notifications", || {
         crate::winrt_init();
         let mut seen: HashSet<u32> = HashSet::new();
         let mut icons: HashMap<String, Option<String>> = HashMap::new();
         let mut first_pass = true;
         let mut listener: Option<UserNotificationListener> = None;
+        let mut last_stamp = None;
+        let mut asked: Option<Instant> = None;
+        let mut again = false;
 
         loop {
             thread::sleep(POLL);
@@ -93,6 +123,7 @@ pub fn start() {
                 if !lock(&ITEMS).is_empty() {
                     clear();
                 }
+                asked = None;
                 continue;
             }
             if listener.is_none() {
@@ -112,6 +143,17 @@ pub fn start() {
                 }
             }
             let Some(l) = listener.as_ref() else { continue };
+
+            // Mudou: pede agora e mais uma vez em seguida, caso a lista demore a ficar pronta.
+            // Sem mudança, ou se o arquivo não puder ser lido, vale a conferência de rotina.
+            let now = stamp();
+            let changed = now != last_stamp;
+            last_stamp = now;
+            if !changed && !again && asked.is_some_and(|at| at.elapsed() < FULL_EVERY) {
+                continue;
+            }
+            again = changed;
+            asked = Some(Instant::now());
             let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|op| op.get()) else { continue };
 
             let mut fresh = Vec::new();

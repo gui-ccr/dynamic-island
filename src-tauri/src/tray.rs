@@ -11,7 +11,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
     let menu = build_menu(app.handle())?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("ícone do app"))
-        .tooltip("Dynamic Island")
+        .tooltip("Orla")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))

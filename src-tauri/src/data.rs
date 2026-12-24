@@ -12,8 +12,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
-const KEYS: [&str; 18] = [
-    "accent", "bills", "bot", "botDay", "games", "gym", "gymReasons", "home", "look", "lastGreeting", "memory", "mind", "notes", "radial", "reminders",
+const KEYS: [&str; 19] = [
+    "accent", "bills", "bot", "botDay", "games", "gym", "gymReasons", "home", "look", "lastGreeting", "memory", "mind", "modes", "notes", "radial", "reminders",
     "remindersShown", "routine", "routineForm",
 ];
 

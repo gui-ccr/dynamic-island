@@ -110,11 +110,11 @@ export function lyricsView(lyrics: Lyrics): HTMLElement {
   );
 }
 
-/** Atualiza as linhas visíveis (chamado várias vezes por segundo). */
-export function tickLyrics(key: string | undefined, positionMs: number): void {
+/** Atualiza as linhas dentro de `root`, a parte da ilha que está à vista (15x por segundo). */
+export function tickLyrics(key: string | undefined, positionMs: number, root: ParentNode = document): void {
   const lyrics = lyricsFor(key);
   const set = (selector: string, text: string) =>
-    document.querySelectorAll(selector).forEach((el) => {
+    root.querySelectorAll(selector).forEach((el) => {
       if (el.textContent !== text) {
         el.textContent = text;
         el.classList.remove('ly-anim');
@@ -133,7 +133,7 @@ export function tickLyrics(key: string | undefined, positionMs: number): void {
   // Linha cantada (ilha fechada e aberta): karaokê palavra por palavra.
   const progress = index >= 0 ? lineProgress(lyrics, index, positionMs) : 0;
   const sing = (selector: string, text: string, karaoke: boolean) =>
-    document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+    root.querySelectorAll<HTMLElement>(selector).forEach((el) => {
       // Linha comprida na ilha aberta: fonte menor para caber sem rolagem.
       if (el.classList.contains('ly-cur')) {
         el.classList.toggle('long', text.length > 45 && text.length <= 80);

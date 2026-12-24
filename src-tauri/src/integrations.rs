@@ -8,7 +8,6 @@ use crate::secrets;
 use serde_json::{json, Value};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
-use std::thread;
 use std::time::{Duration, Instant};
 
 const CALENDAR_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -188,7 +187,7 @@ fn refresh_github(client: &reqwest::blocking::Client) {
 pub fn start() {
     let (tx, rx) = channel::<()>();
     let _ = WAKE.set(tx);
-    thread::spawn(move || {
+    hub::worker("integrations", move || {
         let client = http();
         let mut last_calendar: Option<Instant> = None;
         let mut last_github: Option<Instant> = None;

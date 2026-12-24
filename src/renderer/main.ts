@@ -59,12 +59,13 @@ import {
 } from './extras';
 import { compactLyric, lyricsFor, lyricsView, setLyrics, syncedLyricsFor, tickLyrics } from './lyrics';
 import { ACCENTS, accent } from './bot-core';
+import { activeMode, addMode, editMode, initModes, MAX_MODES, MAX_NAME, MODE_ICONS, modes, modesKey, nextMode, removeMode, switchMode, type Mode } from './modes';
 import { sortable, sorting } from './sort';
 import { initJira, jiraKey, jiraPanel, wakeJira } from './island-jira';
 import { agendaBills, billsKey, billsPanel, initBills } from './island-bills';
 import { homeKey, initHome, overview } from './island-home';
 import { gymTile, initRoutine, nextTile, routineKey } from './island-routine';
-import { native, set } from './store';
+import { listen, native, set } from './store';
 import { showEmbed } from './embed-host';
 import { look, lookKey, onAccent, option, setLook } from './look';
 import { card, choice, closeTuning, initStage, pill, round, stage, stageKey, tabChoice } from './stage';
@@ -723,6 +724,8 @@ function renderExpanded(): void {
   const sessionDots = settings().modules.claude ? app.claude.filter((s) => s.status !== 'idle').slice(0, 4) : [];
   const topKey = JSON.stringify([
     extra.privacy,
+    modesKey(),
+    modeMenu,
     focusOn(),
     app.state.pinned,
     b && [b.level, b.charging],
@@ -751,6 +754,7 @@ function renderExpanded(): void {
     );
     replace(
     topRightEl,
+    modeButton(),
     h(
       'button',
       {
@@ -779,9 +783,9 @@ function renderExpanded(): void {
   // Notas: a própria chave da aba ignora o texto que está sendo digitado.
   // (A barra rápida abrindo/fechando sempre redesenha: ela pede o teclado ao abrir.)
   const quickChanged = !lastPanelKey.startsWith(`${app.quick}|`);
-  if (app.keyboard && !quickChanged && ['claude', 'settings', 'timer', 'calendar', 'github', 'jira'].includes(tab)) return;
+  if (app.keyboard && !quickChanged && ['claude', 'settings', 'timer', 'calendar', 'github', 'jira', 'look'].includes(tab)) return;
   showEmbed(app.state.expanded && !app.quick && EMBED.has(tab) ? tab : null);
-  const key = `${app.quick}|${panelKey(tab)}|${stageKey()}|${lookKey()}`;
+  const key = `${app.quick}|${panelKey(tab)}|${stageKey()}|${lookKey()}|${tab === 'look' ? modesKey() + JSON.stringify(modeForm) : ''}`;
   if (key === lastPanelKey) return;
   const sameTab = lastPanelKey.startsWith(`${app.quick}|${tab}|`);
   const scroller = panelEl.querySelector<HTMLElement>('.scroll, .cb-grid, .settings');
@@ -1303,7 +1307,10 @@ function notificationsPanel(): HTMLElement {
                   { class: 'n-main' },
                   h('div', { class: 'n-head' }, h('span', { class: 'n-app', text: item.app }), h('span', { class: 'n-time', text: fmt.relative(item.time), attrs: { 'data-time': String(item.time) } })),
                   item.title && h('div', { class: 'n-title', text: item.title }),
-                  item.body && h('div', { class: 'n-text', text: item.body })
+                  item.body && h('div', { class: 'n-text', text: item.body }),
+                  open &&
+                    item.appId === 'ilha-whatsapp' &&
+                    h('button', { class: 'ov-chip on n-open', text: 'Abrir conversa', attrs: { type: 'button' }, on: { click: (event) => { event.stopPropagation(); void native('whatsapp_open', { id: item.id }); selectTab('whatsapp'); } } })
                 )
               );
             })
@@ -2118,6 +2125,94 @@ function samples<T extends string>(kind: string, options: [T, string, string][],
   );
 }
 
+// ------------------------------------------------------------------ Modos
+
+let modeMenu = false;
+/** Formulário aberto em Aparência; id vazio = modo novo. */
+let modeForm: { id: string; name: string; icon: IconName; sure: boolean } | null = null;
+
+function turnMode(id: string): void {
+  modeMenu = false;
+  modeForm = null;
+  switchMode(id);
+  render();
+}
+
+/** Botão do topo: mostra o modo ligado e abre a lista. */
+function modeButton(): HTMLElement | null {
+  const now = activeMode();
+  if (!now) return null;
+  const item = (m: Mode) =>
+    h('button', { class: m.id === now.id ? 'on' : '', attrs: { type: 'button', role: 'menuitemradio', 'aria-checked': String(m.id === now.id) }, on: { click: () => turnMode(m.id) } }, icon(m.icon), h('span', { text: m.name }));
+  return h(
+    'div',
+    { class: 'mode' },
+    h(
+      'button',
+      {
+        class: `icon-btn${modeMenu ? ' active' : ''}`,
+        title: `Modo: ${now.name}`,
+        attrs: { type: 'button', 'aria-label': `Modo: ${now.name}. Trocar`, 'aria-haspopup': 'menu', 'aria-expanded': String(modeMenu) },
+        on: { click: () => { modeMenu = !modeMenu; render(); } },
+      },
+      icon(now.icon)
+    ),
+    modeMenu &&
+      h(
+        'div',
+        { class: 'mode-menu', attrs: { role: 'menu' } },
+        ...modes().map(item),
+        h('button', { class: 'edit', attrs: { type: 'button', role: 'menuitem' }, on: { click: () => { modeMenu = false; selectTab('look'); } } }, icon('pencil'), h('span', { text: 'Criar e editar' }))
+      )
+  );
+}
+
+function modesEditor(): HTMLElement {
+  const now = activeMode();
+  const form = modeForm;
+  const open = (next: typeof modeForm) => () => {
+    releaseKeyboard();
+    modeForm = next;
+    render();
+  };
+  const save = () => {
+    if (!form) return;
+    if (!form.name.trim()) return;
+    if (form.id) editMode(form.id, form);
+    else addMode(form.name, form.icon);
+    open(null)();
+  };
+  const input = form && textField({ placeholder: 'Nome do modo', label: 'Nome do modo', value: form.name, onInput: (name) => { form.name = name; }, onSubmit: save });
+  input?.setAttribute('maxlength', String(MAX_NAME));
+  return h(
+    'div',
+    { class: 'md' },
+    h('p', { text: 'Cada modo guarda as abas, as cores, os fundos, o Início e o anel do mouse. O que você mudar agora fica no modo ligado.' }),
+    h(
+      'div',
+      { class: 'md-list' },
+      ...modes().map((m) =>
+        h(
+          'div',
+          { class: `md-item${m.id === now?.id ? ' on' : ''}` },
+          h('button', { class: 'md-pick', attrs: { type: 'button', 'aria-pressed': String(m.id === now?.id) }, on: { click: () => turnMode(m.id) } }, icon(m.icon), h('b', { text: m.name })),
+          h('button', { class: 'md-edit', title: `Editar ${m.name}`, attrs: { type: 'button', 'aria-label': `Editar ${m.name}` }, on: { click: open(form?.id === m.id ? null : { id: m.id, name: m.name, icon: m.icon, sure: false }) } }, icon('pencil'))
+        )
+      ),
+      modes().length < MAX_MODES && h('button', { class: 'md-new', attrs: { type: 'button' }, on: { click: open(form?.id === '' ? null : { id: '', name: '', icon: 'flame', sure: false }) } }, icon('plus'), 'Novo modo')
+    ),
+    form &&
+      h(
+        'div',
+        { class: 'md-form' },
+        input,
+        h('div', { class: 'md-icons', attrs: { role: 'group', 'aria-label': 'Ícone' } }, ...MODE_ICONS.map((name) => h('button', { class: form.icon === name ? 'on' : '', attrs: { type: 'button', 'aria-label': `Ícone ${name}`, 'aria-pressed': String(form.icon === name) }, on: { click: open({ ...form, icon: name }) } }, icon(name)))),
+        h('button', { class: 'ov-chip on', text: form.id ? 'Salvar' : 'Criar com o que está na tela', attrs: { type: 'button' }, on: { click: save } }),
+        form.id && modes().length > 1 && h('button', { class: 'ov-chip', text: form.sure ? 'Excluir mesmo?' : 'Excluir', attrs: { type: 'button' }, on: { click: () => { if (!form.sure) return open({ ...form, sure: true })(); removeMode(form.id); open(null)(); } } })
+      )
+  );
+}
+
 function lookPanel(): HTMLElement {
   const l = look();
   const s = settings();
@@ -2135,6 +2230,7 @@ function lookPanel(): HTMLElement {
       h(
         'div',
         { class: 'scroll lk' },
+        group('Modos', modesEditor()),
         group(
           'Cor de destaque',
           h('div', { class: 'lk-colors' }, ...ACCENTS.map((color) => h('button', { class: accent() === color ? 'on' : '', css: { '--c': color }, attrs: { type: 'button', 'aria-label': `Cor ${color}`, 'aria-pressed': String(accent() === color) }, on: { click: () => { set('accent', color); render(); } } })))
@@ -2291,7 +2387,8 @@ function settingsPanel(): HTMLElement {
       'Avisos e foco',
       row('Modo foco (sem prévias nem som)', toggle(focusOn(), (focus) => update({ focus }))),
       row('Prévia quando algo acontece', toggle(s.peek, (peek) => update({ peek }))),
-      row('Notificações do Windows', toggle(s.modules.notifications, (notifications) => update({ modules: { notifications } })))
+      row('Notificações do Windows', toggle(s.modules.notifications, (notifications) => update({ modules: { notifications } }))),
+      row('Avisos do WhatsApp da ilha', toggle(s.whatsappNotify !== false, (whatsappNotify) => update({ whatsappNotify })))
     ),
     section(
       'produtividade',
@@ -2316,7 +2413,7 @@ function settingsPanel(): HTMLElement {
   const on = Object.values(s.modules).filter(Boolean).length;
   return stage({
     tab: 'settings',
-    kick: `Dynamic Island${app.appVersion ? ` ${app.appVersion}` : ''}`,
+    kick: `Orla${app.appVersion ? ` ${app.appVersion}` : ''}`,
     title: 'Configurações',
     main: [scroller],
     side: [
@@ -2493,6 +2590,9 @@ function render(): void {
 
 let whatsappOn = false;
 let whatsappTimer: number | undefined;
+let whatsappAsking = false;
+/** Quando a ilha abriu: o WhatsApp só espera o que falta da animação. */
+let openedAt = 0;
 
 /** O WhatsApp é uma janela por cima desta: entra depois da animação e sai na hora. */
 function syncWhatsapp(): void {
@@ -2500,18 +2600,26 @@ function syncWhatsapp(): void {
   if (want === whatsappOn) return;
   whatsappOn = want;
   window.clearTimeout(whatsappTimer);
-  if (want) whatsappTimer = window.setTimeout(() => void native('whatsapp_show'), 420);
+  if (want) whatsappTimer = window.setTimeout(() => void askWhatsapp(), Math.max(30, 420 - (performance.now() - openedAt)));
   else void native('whatsapp_hide');
 }
 
+/** Pede a janela. Se ela já está no lugar, o lado nativo não faz nada. */
+async function askWhatsapp(): Promise<void> {
+  if (whatsappAsking || !whatsappOn) return;
+  whatsappAsking = true;
+  await native('whatsapp_show');
+  whatsappAsking = false;
+}
+
+/** Fica atrás do WhatsApp. O texto só aparece se ele demorar (theme.css). */
 function whatsappPanel(): HTMLElement {
   return h(
     'div',
     { class: 'wa' },
     icon('chat'),
-    h('b', { text: 'Abrindo o WhatsApp…' }),
-    h('small', { text: 'Na primeira vez, leia o QR code com o celular: WhatsApp › Aparelhos conectados.' }),
-    h('button', { class: 'ov-chip on', text: 'Tentar de novo', attrs: { type: 'button' }, on: { click: () => void native('whatsapp_reload') } })
+    h('b', { class: 'wa-soon', text: 'Abrindo o WhatsApp…' }),
+    h('button', { class: 'ov-chip on wa-late', text: 'Tentar de novo', attrs: { type: 'button' }, on: { click: () => void native('whatsapp_reload') } })
   );
 }
 
@@ -2613,8 +2721,15 @@ async function start(): Promise<void> {
     const opening = state.expanded && !app.state.expanded;
     const closing = !state.expanded && app.state.expanded;
     app.state = state;
-    if (closing) lastTab = currentTab();
+    if (closing) {
+      lastTab = currentTab();
+      modeMenu = false;
+      modeForm = null;
+    }
     if (opening) {
+      openedAt = performance.now();
+      // Ao fechar, o lado nativo esconde o WhatsApp por conta própria: abrir sempre pede de novo.
+      whatsappOn = false;
       onExpand();
       if (currentTab() === 'jira') wakeJira();
       // O volume pode ter mudado por fora (teclado, mixer do Windows).
@@ -2623,6 +2738,18 @@ async function start(): Promise<void> {
     if (state.fullscreen) clearPeek();
     render();
     if (closing) window.setTimeout(prepareHome, 500);
+  });
+
+  // Clicar fora fecha a lista de modos.
+  document.addEventListener('pointerdown', (event) => {
+    if (!modeMenu || (event.target as HTMLElement).closest('.mode')) return;
+    modeMenu = false;
+    render();
+  });
+  void listen('mode:next', () => {
+    const mode = nextMode();
+    if (mode) showPeek({ kind: 'info', icon: mode.icon, color: accent(), app: 'Modo', title: mode.name, body: 'Ligado agora', tab: 'look', important: true });
+    render();
   });
 
   api.onSettings((next) => {
@@ -2740,7 +2867,7 @@ async function start(): Promise<void> {
   if (init.privacy) extra.privacy = init.privacy;
   extra.downloads = init.downloads ?? [];
   setLyrics(init.lyrics ?? null);
-  initRoutine({ openTab: selectTab, render, peek: showPeek });
+  initRoutine({ loaded: () => void initModes({ settings, update: (patch) => api.updateSettings(patch as Partial<Settings>) }).then(render), openTab: selectTab, render, peek: showPeek });
   Object.assign(window, { __islandKeyboard: (on: boolean) => (on ? requestKeyboard() : releaseKeyboard()) });
   initStage(render);
   initJira({ render, releaseKeyboard, textField, active: () => app.state.expanded && !app.quick && currentTab() === 'jira', openTokens: () => api.openExternal('jira-tokens') });
@@ -2825,11 +2952,19 @@ function requestKeyboard(): void {
 setInterval(() => {
   tickClock();
   tickExtras();
+  // Aba do WhatsApp aberta: confere se a janela dele está mesmo na tela.
+  if (performance.now() - openedAt > 1000) void askWhatsapp();
 }, 1000);
 setInterval(tickProgress, 250);
-setInterval(() => {
-  if (lyricsOn() && app.track) tickLyrics(app.track.key, position() * 1000);
-}, 250);
+/** Letra: 15 quadros/s tocando, 2 parada, e só na parte da ilha que está à vista. */
+let lyricBeat = 0;
+function tickLyric(): void {
+  lyricBeat += 1;
+  if (!app.track || !lyricsOn() || (!playing() && lyricBeat % 8 !== 0)) return;
+  if (app.state.expanded ? currentTab() !== 'media' : app.state.fullscreen) return;
+  tickLyrics(app.track.key, position() * 1000, app.state.expanded ? panelEl : compactEl);
+}
+setInterval(tickLyric, 66);
 
 /** Equalizador a 15 quadros/s, só quando está visível e a música toca. */
 const EQ_SPEED = [3.1, 4.3, 2.6, 3.7];

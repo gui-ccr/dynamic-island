@@ -57,7 +57,7 @@ pub fn start() {
             eprintln!("[bot] {error}");
         }
     }
-    thread::spawn(poll_loop);
+    hub::worker("bot", poll_loop);
 }
 
 fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -66,7 +66,7 @@ fn create(app: &AppHandle) -> tauri::Result<()> {
     }
     lock(&STATE).area = None;
     let win = WebviewWindowBuilder::new(app, "bot", WebviewUrl::App("bot.html".into()))
-        .title("Bot · Dynamic Island")
+        .title("Bot · Orla")
         .inner_size(W, H)
         .transparent(true)
         .decorations(false)
@@ -310,7 +310,7 @@ pub fn open_panel(app: &AppHandle, tab: &str) {
         h = f64::min(h, mh / s - 24.0);
     }
     let built = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App(format!("panel.html?tab={tab}").into()))
-        .title("Painel · Dynamic Island")
+        .title("Painel · Orla")
         .inner_size(w, h)
         .min_inner_size(520.0, 420.0)
         .center()
@@ -337,7 +337,7 @@ pub fn open_games(app: &AppHandle, game: &str) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, "games", WebviewUrl::App(format!("games.html?game={game}").into()))
-        .title("Joguinhos · Dynamic Island")
+        .title("Joguinhos · Orla")
         .inner_size(420.0, 560.0)
         .center()
         .transparent(true)

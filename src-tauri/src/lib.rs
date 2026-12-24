@@ -1,4 +1,4 @@
-//! Dynamic Island para Windows (Tauri). A interface (HTML/CSS/TS) é a mesma da versão
+//! Orla para Windows (Tauri). A interface (HTML/CSS/TS) é a mesma da versão
 //! Electron; aqui ficam a janela, a bandeja e a integração com o Windows.
 
 mod bot;
@@ -30,7 +30,7 @@ mod volume;
 mod whatsapp;
 mod win;
 
-/// Modo hook do Claude Code (`Dynamic Island.exe --claude-hook`): repassa o evento e sai.
+/// Modo hook do Claude Code (`dynamic-island.exe --claude-hook`): repassa o evento e sai.
 pub fn run_claude_hook() {
     claude::run_hook();
 }
@@ -156,13 +156,15 @@ pub fn run() {
             spotify::start();
             claude::start();
             // Hooks de uma versão anterior (Node/Electron, tempo-limite menor): atualiza.
+            // Em desenvolvimento, não: eles passariam a apontar para o executável temporário.
             std::thread::spawn(|| {
-                if claude::hooks_outdated() {
+                if !cfg!(debug_assertions) && claude::hooks_outdated() {
                     let _ = claude::set_hooks(true);
                 }
             });
             bot::start();
             radial::register();
+            whatsapp::start();
             register_shortcut();
             set_autostart(hub::settings().bool("/launchAtLogin"));
             // Só em desenvolvimento: DYNAMIC_ISLAND_TABS=media,notes abre a ilha e passa pelas
@@ -265,6 +267,7 @@ pub fn run() {
             commands::pc_schedule,
             commands::whatsapp_show,
             commands::whatsapp_hide,
+            commands::whatsapp_open,
             commands::whatsapp_reload,
             commands::radial_register,
             commands::radial_is_open,

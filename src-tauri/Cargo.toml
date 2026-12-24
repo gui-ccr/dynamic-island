@@ -1,7 +1,7 @@
 [package]
 name = "dynamic-island"
-version = "0.3.0"
-description = "Dynamic Island para Windows"
+version = "0.4.2"
+description = "Orla"
 authors = ["Guilherme"]
 edition = "2021"
 
@@ -37,6 +37,9 @@ dirs = "6"
 windows-collections = "0.2"
 # Para o #[implement] do receptor de arrastar arquivos (filedrop.rs).
 windows-core = "0.61"
+# Avisos do WhatsApp Web (whatsapp.rs): a mesma versão que o Tauri usa.
+webview2-com = "0.39"
+webview-core = { package = "windows-core", version = "0.62" }
 
 [dependencies.windows]
 version = "0.61"

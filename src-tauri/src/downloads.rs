@@ -81,7 +81,7 @@ fn scan(dir: &PathBuf, tracked: &mut HashMap<String, Tracked>) -> (Vec<DownloadI
 
 pub fn start() {
     let Some(dir) = dirs::download_dir() else { return };
-    thread::spawn(move || {
+    hub::worker("downloads", move || {
         let mut tracked: HashMap<String, Tracked> = HashMap::new();
         loop {
             thread::sleep(POLL);

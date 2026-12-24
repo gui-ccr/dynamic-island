@@ -1,13 +1,14 @@
 {
   "name": "dynamic-island",
-  "version": "0.3.0",
-  "description": "Dynamic Island para Windows",
+  "version": "0.4.2",
+  "description": "Orla para Windows",
   "private": true,
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "node scripts/build.mjs && tauri dev",
     "dist": "tauri build",
+    "instalador": "node scripts/installer.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {
@@ -25,6 +26,6 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "ical.js": "^2.2.1"
   },
-  "productName": "Dynamic Island",
+  "productName": "Orla",
   "author": "Guilherme"
 }

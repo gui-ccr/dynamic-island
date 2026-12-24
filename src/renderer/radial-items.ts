@@ -36,6 +36,7 @@ export const SETTINGS: Item[] = [
 ];
 export const TOOLS: Item[] = [
   ['capture', 'Captura de tela', 'camera'],
+  ['mode', 'Trocar de modo', 'swap'],
   ['panel:pc', 'Meu PC', 'pc'],
   ['panel:routine', 'Rotina', 'routine'],
   ['panel:mind', 'Mapa mental', 'mind'],

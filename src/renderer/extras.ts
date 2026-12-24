@@ -31,7 +31,7 @@ export interface InfoPeek {
   app: string;
   title: string;
   body: string;
-  tab: ExtraTab | 'clipboard' | 'routine';
+  tab: ExtraTab | 'clipboard' | 'routine' | 'look';
   /** Aparece mesmo com o Não perturbe ligado (bateria, como no iPhone). */
   important?: boolean;
 }

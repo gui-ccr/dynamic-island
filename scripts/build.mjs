@@ -36,4 +36,10 @@ fs.copyFileSync(
   path.join(out, 'geist.woff2')
 );
 
+// Janela do instalador (installer/), com o mesmo desenho.
+const setup = path.join(root, 'dist', 'installer');
+await esbuild.build({ ...common, entryPoints: [path.join(root, 'src/installer/installer.ts')], outfile: path.join(setup, 'installer.js') });
+for (const file of ['index.html', 'installer.css']) fs.copyFileSync(path.join(root, 'src/installer', file), path.join(setup, file));
+fs.copyFileSync(path.join(out, 'geist.woff2'), path.join(setup, 'geist.woff2'));
+
 console.log('build ok ->', path.relative(root, out));
